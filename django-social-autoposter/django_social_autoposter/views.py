@@ -32,10 +32,13 @@ class SocialBroadcastView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        qs = SocialBroadcast.objects.all().order_by('-created_at')
+        qs = SocialBroadcast.objects.select_related("created_by").prefetch_related("logs").order_by('-created_at')
         broadcast_status = request.query_params.get('status')
         if broadcast_status:
             qs = qs.filter(status=broadcast_status.lower())
+        created_by_id = request.query_params.get('created_by')
+        if created_by_id:
+            qs = qs.filter(created_by_id=created_by_id)
 
         serializer = SocialBroadcastSerializer(qs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -55,6 +58,7 @@ class SocialBroadcastView(APIView):
             platforms=data.get('platforms'),
             async_dispatch=True,
             scheduled_at=data.get('scheduled_at'),
+            created_by=request.user if getattr(request.user, "is_authenticated", False) else None,
         )
 
         return Response(SocialBroadcastSerializer(broadcast).data, status=status.HTTP_201_CREATED)
@@ -69,7 +73,7 @@ class SocialBroadcastDetailView(APIView):
 
     def get(self, request, pk=None, *args, **kwargs):
         try:
-            broadcast = SocialBroadcast.objects.get(pk=pk)
+            broadcast = SocialBroadcast.objects.select_related("created_by").prefetch_related("logs").get(pk=pk)
         except SocialBroadcast.DoesNotExist:
             return Response({'error': 'Social broadcast not found.'}, status=status.HTTP_404_NOT_FOUND)
 

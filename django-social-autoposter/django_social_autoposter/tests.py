@@ -1168,3 +1168,39 @@ class TempMediaUploadTests(TestCase):
 
         cleanup_expired_temp_media()
         mock_delete.assert_called_once_with('social_tmp/old.jpg')
+
+
+class CreatedByBroadcastTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user1 = User.objects.create_superuser(
+            email='author1@example.com', password='password123', first_name='Ada', last_name='Lovelace'
+        )
+        self.user2 = User.objects.create_superuser(
+            email='author2@example.com', password='password123', first_name='Alan', last_name='Turing'
+        )
+        self.client.force_authenticate(user=self.user1)
+
+    def test_broadcast_created_by_and_filter(self):
+        future_str = (timezone.now() + timedelta(days=1)).isoformat()
+        res1 = self.client.post('/social/broadcast/', {
+            'title': 'By User 1',
+            'message': 'First author post',
+            'scheduled_at': future_str,
+        }, format='json')
+        self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res1.data['created_by'], self.user1.id)
+        self.assertEqual(res1.data['created_by_details']['email'], 'author1@example.com')
+        self.assertEqual(res1.data['created_by_details']['full_name'], 'Ada Lovelace')
+
+        SocialBroadcastService.broadcast(
+            message='Second author post',
+            title='By User 2',
+            scheduled_at=timezone.now() + timedelta(days=1),
+            created_by=self.user2,
+        )
+
+        res_filter = self.client.get(f'/social/broadcast/?created_by={self.user1.id}')
+        self.assertEqual(res_filter.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_filter.data), 1)
+        self.assertEqual(res_filter.data[0]['title'], 'By User 1')

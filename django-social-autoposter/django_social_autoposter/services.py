@@ -160,6 +160,7 @@ class SocialBroadcastService:
         source_instance=None,
         async_dispatch: bool = True,
         scheduled_at=None,
+        created_by=None,
     ) -> SocialBroadcast:
         """
         Creates a SocialBroadcast record and dispatches publication immediately or schedules it.
@@ -217,6 +218,7 @@ class SocialBroadcastService:
             object_id=object_id,
             status='scheduled' if is_scheduled else 'completed',
             scheduled_at=scheduled_at if is_scheduled else None,
+            created_by=created_by,
         )
 
         if is_scheduled:

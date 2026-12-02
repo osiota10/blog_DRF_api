@@ -73,6 +73,20 @@ class SocialPostLogSerializer(serializers.ModelSerializer):
 class SocialBroadcastSerializer(serializers.ModelSerializer):
     logs = SocialPostLogSerializer(many=True, read_only=True)
     all_media_urls = serializers.ListField(child=serializers.URLField(), read_only=True)
+    created_by_details = serializers.SerializerMethodField()
+
+    def get_created_by_details(self, obj):
+        user = getattr(obj, "created_by", None)
+        if not user:
+            return None
+        full_name = f"{getattr(user, 'first_name', '')} {getattr(user, 'last_name', '')}".strip()
+        return {
+            "id": user.id,
+            "email": getattr(user, "email", None),
+            "first_name": getattr(user, "first_name", ""),
+            "last_name": getattr(user, "last_name", ""),
+            "full_name": full_name or getattr(user, "email", None) or getattr(user, "username", f"User #{user.id}"),
+        }
 
     class Meta:
         model = SocialBroadcast
@@ -90,6 +104,8 @@ class SocialBroadcastSerializer(serializers.ModelSerializer):
             'published_at',
             'content_type',
             'object_id',
+            'created_by',
+            'created_by_details',
             'created_at',
             'updated_at',
             'logs',
