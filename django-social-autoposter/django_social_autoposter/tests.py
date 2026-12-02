@@ -1109,3 +1109,62 @@ class SocialSchedulingAPITests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res.data['scheduled_broadcasts']), 1)
         self.assertEqual(len(res.data['scheduled_messages']), 1)
+
+
+class TempMediaUploadTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_superuser(
+            email='tempmedia@example.com', password='password123'
+        )
+        self.client.force_authenticate(user=self.user)
+
+    @patch('django_social_autoposter.temp_media._has_cloudinary', return_value=False)
+    def test_temp_media_upload_and_delete_local_fallback(self, _mock_cloud):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Missing file -> 400
+        res_empty = self.client.post('/social/temp-media/', {}, format='multipart')
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid upload -> 201
+        fake_img = SimpleUploadedFile('clip.mp4', b'fake-video-bytes', content_type='video/mp4')
+        res = self.client.post('/social/temp-media/', {'file': fake_img}, format='multipart')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res.data['temporary'])
+        self.assertEqual(res.data['resource_type'], 'video')
+        public_id = res.data['public_id']
+        self.assertTrue(public_id.startswith('social_tmp/'))
+
+        # Invalid delete public_id -> 400
+        res_bad_del = self.client.delete('/social/temp-media/?public_id=other_folder/file.jpg')
+        self.assertEqual(res_bad_del.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid delete -> 200
+        res_del = self.client.delete(f'/social/temp-media/?public_id={public_id}&resource_type=video')
+        self.assertEqual(res_del.status_code, status.HTTP_200_OK)
+        self.assertTrue(res_del.data['deleted'])
+
+    @patch('django_social_autoposter.temp_media._has_cloudinary', return_value=False)
+    @patch('django.core.files.storage.default_storage.delete')
+    @patch('django.core.files.storage.default_storage.get_created_time')
+    @patch('django.core.files.storage.default_storage.url')
+    @patch('django.core.files.storage.default_storage.listdir')
+    def test_cleanup_expired_temp_media_protects_scheduled(
+        self, mock_listdir, mock_url, mock_ctime, mock_delete, _mock_cloud
+    ):
+        from django_social_autoposter.temp_media import cleanup_expired_temp_media
+
+        SocialBroadcast.objects.create(
+            title='Scheduled Keep',
+            message='Keep this image',
+            status='scheduled',
+            scheduled_at=timezone.now() + timedelta(days=1),
+            image_url='/media/social_tmp/keep.jpg'
+        )
+        mock_listdir.return_value = ([], ['keep.jpg', 'old.jpg'])
+        mock_url.side_effect = lambda p: f'/media/{p}'
+        mock_ctime.return_value = timezone.now() - timedelta(hours=5)
+
+        cleanup_expired_temp_media()
+        mock_delete.assert_called_once_with('social_tmp/old.jpg')

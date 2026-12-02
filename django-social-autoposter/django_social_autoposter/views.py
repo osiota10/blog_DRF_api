@@ -1,7 +1,15 @@
+import threading
 from rest_framework.views import APIView
 from rest_framework import generics, status
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from .temp_media import (
+    TEMP_SOCIAL_FOLDER,
+    cleanup_expired_temp_media,
+    delete_temp_media,
+    upload_temp_media,
+)
 from .models import SocialPlatformConfig, SocialBroadcast, SocialPostLog, SocialDirectMessage
 from .serializer import (
     SocialPlatformConfigSerializer,
@@ -299,3 +307,48 @@ class SocialScheduledOverviewAPIView(APIView):
             'scheduled_broadcasts': SocialBroadcastSerializer(scheduled_broadcasts, many=True).data,
             'scheduled_messages': SocialDirectMessageSerializer(scheduled_messages, many=True).data,
         }, status=status.HTTP_200_OK)
+
+
+class TemporarySocialMediaUploadView(APIView):
+    """
+    POST: Upload an image or video directly for a social broadcast without
+          persisting it to a permanent Media Library.
+    DELETE: Immediately remove an unused temporary asset.
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request, *args, **kwargs):
+        uploaded_file = (
+            request.FILES.get("file")
+            or request.FILES.get("media")
+            or request.FILES.get("image")
+            or request.FILES.get("video")
+        )
+        if not uploaded_file:
+            return Response({"error": "No media file provided."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            payload = upload_temp_media(uploaded_file, request=request)
+            threading.Thread(target=cleanup_expired_temp_media, daemon=True).start()
+            return Response(payload, status=status.HTTP_201_CREATED)
+        except Exception as e:
+            return Response(
+                {"error": f"Temporary media upload failed: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+    def delete(self, request, *args, **kwargs):
+        public_id = request.data.get("public_id") or request.query_params.get("public_id")
+        resource_type = request.data.get("resource_type") or request.query_params.get("resource_type") or "image"
+        if not public_id or not (
+            str(public_id).startswith(TEMP_SOCIAL_FOLDER) or str(public_id).startswith("social_tmp/")
+        ):
+            return Response({"error": "Invalid or missing temporary public_id."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            res = delete_temp_media(public_id, resource_type=resource_type)
+            return Response({"deleted": True, "result": res}, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response(
+                {"error": f"Failed to delete temporary media: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

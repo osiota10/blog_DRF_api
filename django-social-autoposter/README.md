@@ -2,7 +2,7 @@
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **`0.6.0`**
+Current Version: **`0.7.0`**
 
 ---
 
@@ -328,6 +328,7 @@ Run the processor every 5 minutes:
 | `/social/messages/<id>/send-now/` | `POST` | Force send a scheduled direct message immediately. |
 | `/social/messages/<id>/reschedule/` | `POST` | Update `scheduled_at` for a scheduled direct message. |
 | `/social/scheduled/` | `GET` | Unified overview listing upcoming scheduled broadcasts and messages. |
+| `/social/temp-media/` | `POST`, `DELETE` | Upload or delete ephemeral media (auto-purged after broadcast completion or 2h expiry). |
 
 ---
 

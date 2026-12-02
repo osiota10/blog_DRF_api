@@ -113,6 +113,9 @@ def _execute_publish(broadcast_id: int, platform_name: str, log_id: int):
             has_pub = b.logs.filter(status='published').exists()
             b.status = 'completed' if has_pub else 'failed'
             b.save(update_fields=['status', 'updated_at'])
+            from .temp_media import cleanup_expired_temp_media
+            import threading
+            threading.Thread(target=cleanup_expired_temp_media, daemon=True).start()
 
 
 def _dispatch_broadcast_tasks(broadcast: SocialBroadcast, tasks: list, async_dispatch: bool = True):

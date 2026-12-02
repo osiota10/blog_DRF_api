@@ -15,6 +15,7 @@ from .views import (
     SocialMessageSendNowAPIView,
     SocialMessageRescheduleAPIView,
     SocialScheduledOverviewAPIView,
+    TemporarySocialMediaUploadView,
 )
 
 app_name = "django_social_autoposter"
@@ -59,4 +60,8 @@ urlpatterns = [
     # Unified Scheduled Overview
     path('scheduled', SocialScheduledOverviewAPIView.as_view(), name='scheduled-overview'),
     path('scheduled/', SocialScheduledOverviewAPIView.as_view(), name='scheduled-overview-slash'),
+
+    # Ephemeral / Temporary Media Upload
+    path('temp-media', TemporarySocialMediaUploadView.as_view(), name='temp-media'),
+    path('temp-media/', TemporarySocialMediaUploadView.as_view(), name='temp-media-slash'),
 ]
