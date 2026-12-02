@@ -4,7 +4,7 @@ django-social-autoposter
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **0.8.1**
+Current Version: **0.9.0**
 
 Quick Start
 -----------
@@ -54,6 +54,7 @@ Supported Social Media Platforms
 - **TikTok**: Content Posting API direct post (video via ``PULL_FROM_URL`` or multi-photo Carousel up to 35 slides).
 - **X / Twitter**: API v2 ``POST /2/tweets`` with chunked image/video media upload and Direct Messaging via OAuth 1.0a / OAuth 2.0 User Context.
 - **LinkedIn**: UGC Post API v2 (3-step Assets API single/multi-image and video upload) and Member Messaging API v2.
+- **Google Business Profile**: Local Posts API (``summary``, ``callToAction`` link, ``PHOTO``/``VIDEO`` media) with OAuth 2.0 refresh-token support.
 
 Python Service Usage
 --------------------

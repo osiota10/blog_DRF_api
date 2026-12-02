@@ -13,6 +13,7 @@ class SocialPlatformConfig(models.Model):
         ('threads', 'Threads'),
         ('tiktok', 'TikTok'),
         ('whatsapp', 'WhatsApp Business'),
+        ('google_business', 'Google Business Profile'),
     ]
     platform = models.CharField(max_length=30, choices=PLATFORM_CHOICES, unique=True)
     is_enabled = models.BooleanField(default=True)

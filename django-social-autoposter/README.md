@@ -2,7 +2,7 @@
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **`0.8.1`**
+Current Version: **`0.9.0`**
 
 ---
 
@@ -17,6 +17,7 @@ Current Version: **`0.8.1`**
   * **TikTok**: Native video uploads (`PULL_FROM_URL` via `/v2/post/publish/video/init/`) and multi-photo slide carousels (`source_info.photo_images` up to 35 photos).
   * **LinkedIn**: Single & multi-asset image posts (`feedshare-image`) and video posts (`feedshare-video`) via LinkedIn Assets API.
   * **X / Twitter**: Chunked media upload (`media/upload.json` for up to 4 images or `tweet_video` with processing status polling) attached to `POST /2/tweets`.
+  * **Google Business Profile (`google_business`)**: Local Posts API (`localPosts`) with `summary`, `callToAction` links, `PHOTO`/`VIDEO` media, and automatic OAuth 2.0 refresh-token renewal.
 * **Direct Messaging (DMs)**: Send direct messages to customers/users across:
   * **WhatsApp Business Cloud API** (text, images, documents, audio, video, templates)
   * **Facebook Messenger** (text, media attachments, Meta message tags)

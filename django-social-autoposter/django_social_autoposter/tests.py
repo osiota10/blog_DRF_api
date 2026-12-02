@@ -17,7 +17,7 @@ from .services import (
 )
 from .adapters import (
     FacebookAdapter, InstagramAdapter, TwitterAdapter, LinkedInAdapter,
-    ThreadsAdapter, TikTokAdapter, WhatsAppAdapter
+    ThreadsAdapter, TikTokAdapter, WhatsAppAdapter, GoogleBusinessAdapter
 )
 
 User = get_user_model()
@@ -1220,3 +1220,46 @@ class CreatedByBroadcastTests(TestCase):
         self.assertFalse(res['success'])
         self.assertIn('LinkedIn media upload failed', res['error'])
         mock_post.assert_not_called()
+
+    @patch('requests.post')
+    def test_google_business_adapter_publish_and_refresh(self, mock_post):
+        adapter = GoogleBusinessAdapter({
+            'page_or_account_id': 'accounts/111/locations/222',
+            'access_token': 'expired_tok',
+            'refresh_token': 'ref_tok',
+            'api_key': 'cid',
+            'api_secret': 'csec',
+        })
+        broadcast = SocialBroadcast.objects.create(
+            title="Weekend Offer",
+            message="20% off all services this weekend.",
+            link_url="https://example.com/offer",
+            media_urls=["https://example.com/cover.jpg", "https://example.com/promo.mp4"],
+        )
+
+        # Simulate 401 -> token refresh -> 200 success
+        m_401 = MagicMock(status_code=401, content=b'{"error": {"message": "Unauthorized"}}')
+        m_401.json.return_value = {"error": {"message": "Unauthorized"}}
+        m_ref = MagicMock(status_code=200, content=b'{"access_token": "fresh_tok"}')
+        m_ref.json.return_value = {"access_token": "fresh_tok"}
+        m_ok = MagicMock(
+            status_code=200,
+            content=b'{"name": "accounts/111/locations/222/localPosts/999", "searchUrl": "https://local.google.com/place?id=999"}'
+        )
+        m_ok.json.return_value = {
+            "name": "accounts/111/locations/222/localPosts/999",
+            "searchUrl": "https://local.google.com/place?id=999"
+        }
+        mock_post.side_effect = [m_401, m_ref, m_ok]
+
+        res = adapter.publish(broadcast)
+        self.assertTrue(res['success'])
+        self.assertEqual(res['post_id'], 'accounts/111/locations/222/localPosts/999')
+        self.assertEqual(res['post_url'], 'https://local.google.com/place?id=999')
+
+        retry_call = mock_post.call_args_list[2]
+        self.assertEqual(retry_call[1]['headers']['Authorization'], 'Bearer fresh_tok')
+        payload = retry_call[1]['json']
+        self.assertEqual(payload['callToAction']['url'], 'https://example.com/offer')
+        self.assertEqual(payload['media'][0]['mediaFormat'], 'PHOTO')
+        self.assertEqual(payload['media'][1]['mediaFormat'], 'VIDEO')

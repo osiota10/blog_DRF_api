@@ -6,6 +6,7 @@ from .linkedin import LinkedInAdapter
 from .threads import ThreadsAdapter
 from .tiktok import TikTokAdapter
 from .whatsapp import WhatsAppAdapter
+from .google_business import GoogleBusinessAdapter
 
 ADAPTERS_MAP = {
     'facebook': FacebookAdapter,
@@ -15,6 +16,7 @@ ADAPTERS_MAP = {
     'threads': ThreadsAdapter,
     'tiktok': TikTokAdapter,
     'whatsapp': WhatsAppAdapter,
+    'google_business': GoogleBusinessAdapter,
 }
 
 __all__ = [
@@ -26,5 +28,6 @@ __all__ = [
     'ThreadsAdapter',
     'TikTokAdapter',
     'WhatsAppAdapter',
+    'GoogleBusinessAdapter',
     'ADAPTERS_MAP',
 ]

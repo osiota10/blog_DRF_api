@@ -28,19 +28,22 @@ def get_platform_credentials(platform_name: str) -> dict:
             return {
                 'enabled': True,
                 'access_token': db_config.access_token or env_config.get('ACCESS_TOKEN', ''),
+                'refresh_token': db_config.refresh_token or env_config.get('REFRESH_TOKEN', ''),
                 'page_or_account_id': (
                     db_config.page_or_account_id or
                     env_config.get('PAGE_ID') or
                     env_config.get('ACCOUNT_ID') or
                     env_config.get('USER_ID') or
                     env_config.get('PHONE_NUMBER_ID') or
+                    env_config.get('LOCATION_NAME') or
+                    env_config.get('LOCATION_ID') or
                     env_config.get('ORGANIZATION_ID', '')
                 ),
-                'api_key': db_config.api_key or env_config.get('API_KEY', ''),
-                'api_secret': db_config.api_secret or env_config.get('API_SECRET', ''),
+                'api_key': db_config.api_key or env_config.get('API_KEY') or env_config.get('CLIENT_ID', ''),
+                'api_secret': db_config.api_secret or env_config.get('API_SECRET') or env_config.get('CLIENT_SECRET', ''),
                 'bearer_token': db_config.bearer_token or env_config.get('BEARER_TOKEN', ''),
                 'access_token_secret': getattr(db_config, 'access_token_secret', None) or env_config.get('ACCESS_TOKEN_SECRET', ''),
-                'extra_data': db_config.extra_data,
+                'extra_data': db_config.extra_data or env_config.get('EXTRA_DATA', {}),
             }
     except Exception as e:
         logger.warning(f"Error reading SocialPlatformConfig for {platform_name}: {e}")
@@ -49,18 +52,21 @@ def get_platform_credentials(platform_name: str) -> dict:
     return {
         'enabled': env_config.get('ENABLED', False),
         'access_token': env_config.get('ACCESS_TOKEN', ''),
+        'refresh_token': env_config.get('REFRESH_TOKEN', ''),
         'page_or_account_id': (
             env_config.get('PAGE_ID') or
             env_config.get('ACCOUNT_ID') or
             env_config.get('USER_ID') or
             env_config.get('PHONE_NUMBER_ID') or
+            env_config.get('LOCATION_NAME') or
+            env_config.get('LOCATION_ID') or
             env_config.get('ORGANIZATION_ID', '')
         ),
-        'api_key': env_config.get('API_KEY', ''),
-        'api_secret': env_config.get('API_SECRET', ''),
+        'api_key': env_config.get('API_KEY') or env_config.get('CLIENT_ID', ''),
+        'api_secret': env_config.get('API_SECRET') or env_config.get('CLIENT_SECRET', ''),
         'bearer_token': env_config.get('BEARER_TOKEN', ''),
         'access_token_secret': env_config.get('ACCESS_TOKEN_SECRET', ''),
-        'extra_data': {},
+        'extra_data': env_config.get('EXTRA_DATA', {}),
     }
 
 
