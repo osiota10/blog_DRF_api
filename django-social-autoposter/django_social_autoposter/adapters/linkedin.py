@@ -21,9 +21,9 @@ class LinkedInAdapter(BaseSocialAdapter):
             try:
                 headers = {
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                    "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+                    "Accept": "*/*"
                 }
-                res = requests.get(image_source, headers=headers, timeout=25)
+                res = requests.get(image_source, headers=headers, timeout=60)
                 if res.status_code == 200:
                     return res.content
                 logger.warning(f"Failed to fetch image from URL {image_source} ({res.status_code})")
@@ -124,7 +124,8 @@ class LinkedInAdapter(BaseSocialAdapter):
             # Detect content-type if possible
             content_type = None
             if filename:
-                content_type, _ = mimetypes.guess_type(filename)
+                clean_filename = str(filename).split('?', 1)[0].split('#', 1)[0]
+                content_type, _ = mimetypes.guess_type(clean_filename)
             if not content_type:
                 if media_bytes.startswith(b'\x89PNG'):
                     content_type = 'image/png'
@@ -134,22 +135,30 @@ class LinkedInAdapter(BaseSocialAdapter):
                     content_type = 'image/gif'
                 elif media_bytes.startswith(b'RIFF') and b'WEBP' in media_bytes[:16]:
                     content_type = 'image/webp'
+                elif "feedshare-video" in recipe:
+                    content_type = 'video/mp4'
                 else:
                     content_type = 'application/octet-stream'
+            elif "feedshare-video" in recipe and content_type == 'application/octet-stream':
+                content_type = 'video/mp4'
 
             if 'Content-Type' not in upload_headers:
                 upload_headers['Content-Type'] = content_type
 
-            upload_res = requests.put(upload_url, data=media_bytes, headers=upload_headers, timeout=60)
+            upload_res = requests.put(upload_url, data=media_bytes, headers=upload_headers, timeout=120)
             if upload_res.status_code not in [200, 201]:
-                logger.warning(f"LinkedIn image binary upload failed ({upload_res.status_code}): {upload_res.text}")
+                logger.warning(f"LinkedIn media binary upload failed ({upload_res.status_code}): {upload_res.text}")
                 return None
 
             # Verify asset status is AVAILABLE
             asset_id = asset_urn.split(":")[-1]
             status_url = f"https://api.linkedin.com/v2/assets/{asset_id}"
 
-            for _ in range(5):
+            is_video_recipe = "feedshare-video" in recipe
+            max_polls = 20 if is_video_recipe else 5
+            poll_sleep = 3.0 if is_video_recipe else 0.5
+
+            for _ in range(max_polls):
                 check_res = requests.get(status_url, headers=headers, timeout=15)
                 if check_res.status_code == 200:
                     try:
@@ -162,8 +171,11 @@ class LinkedInAdapter(BaseSocialAdapter):
                     if any(r.get("status") == "CLIENT_ERROR" for r in recipes):
                         logger.warning(f"LinkedIn asset {asset_urn} failed processing: {asset_info}")
                         return None
-                time.sleep(0.5)
+                time.sleep(poll_sleep)
 
+            if is_video_recipe:
+                logger.warning(f"LinkedIn video asset {asset_urn} did not become AVAILABLE within {max_polls * poll_sleep}s.")
+                return None
             return asset_urn
         except Exception as e:
             logger.exception(f"Error during LinkedIn image upload: {e}")
@@ -223,7 +235,17 @@ class LinkedInAdapter(BaseSocialAdapter):
             else:
                 logger.warning(f"Could not retrieve media bytes from URL/path: {media_src}")
 
-        # 2. Build share_content based on uploaded assets or link
+        # 2. Abort if media was explicitly provided but all uploads failed
+        if target_sources and not asset_urns:
+            return {
+                'success': False,
+                'post_id': None,
+                'post_url': None,
+                'error': 'LinkedIn media upload failed; post aborted instead of publishing without media.',
+                'raw_response': None
+            }
+
+        # 3. Build share_content based on uploaded assets or link
         if asset_urns:
             if broadcast.link_url:
                 commentary_parts.append(broadcast.link_url)

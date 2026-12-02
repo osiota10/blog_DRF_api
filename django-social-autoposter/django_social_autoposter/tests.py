@@ -1204,3 +1204,19 @@ class CreatedByBroadcastTests(TestCase):
         self.assertEqual(res_filter.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res_filter.data), 1)
         self.assertEqual(res_filter.data[0]['title'], 'By User 1')
+
+    @patch('requests.get')
+    @patch('requests.post')
+    def test_linkedin_aborts_when_media_upload_fails(self, mock_post, mock_get):
+        adapter = LinkedInAdapter({'page_or_account_id': '123456', 'access_token': 'li_tok'})
+        broadcast = SocialBroadcast.objects.create(
+            title="LinkedIn Video Fail",
+            message="Should not publish text-only if video fails",
+            image_url="https://example.com/broken.mp4?token=abc"
+        )
+        mock_get.return_value = MagicMock(status_code=404, content=b'')
+
+        res = adapter.publish(broadcast)
+        self.assertFalse(res['success'])
+        self.assertIn('LinkedIn media upload failed', res['error'])
+        mock_post.assert_not_called()

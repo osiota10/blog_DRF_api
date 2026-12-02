@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 class InstagramAdapter(BaseSocialAdapter):
     platform_name = "instagram"
 
-    def _wait_for_container_ready(self, container_id: str, access_token: str, max_attempts: int = 10, sleep_seconds: float = 2.0):
+    def _wait_for_container_ready(self, container_id: str, access_token: str, max_attempts: int = 30, sleep_seconds: float = 4.0):
         """Polls Meta Graph API until a video container finishes processing."""
         status_url = f"https://graph.facebook.com/v19.0/{container_id}"
         for attempt in range(max_attempts):
@@ -140,7 +140,7 @@ class InstagramAdapter(BaseSocialAdapter):
                 else:
                     container_payload['image_url'] = single_url
 
-                res_container = requests.post(container_url, data=container_payload, timeout=25)
+                res_container = requests.post(container_url, data=container_payload, timeout=30)
                 data_container = res_container.json() if res_container.content else {}
 
                 if res_container.status_code != 200 or 'id' not in data_container:
@@ -170,7 +170,7 @@ class InstagramAdapter(BaseSocialAdapter):
             res_publish = requests.post(publish_url, data={
                 'creation_id': creation_id,
                 'access_token': access_token
-            }, timeout=25)
+            }, timeout=30)
             data_publish = res_publish.json()
 
             if res_publish.status_code == 200 and 'id' in data_publish:
