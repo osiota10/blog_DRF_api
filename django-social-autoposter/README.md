@@ -108,6 +108,14 @@ SOCIAL_AUTO_POST = {
         'PHONE_NUMBER_ID': env.str('WHATSAPP_PHONE_NUMBER_ID', default=''),
         'ACCESS_TOKEN': env.str('WHATSAPP_ACCESS_TOKEN', default=''),
     },
+    'GOOGLE_BUSINESS': {
+        'ENABLED': env.bool('GOOGLE_BUSINESS_AUTO_POST_ENABLED', default=False),
+        'LOCATION_NAME': env.str('GOOGLE_BUSINESS_LOCATION_NAME', default=''),  # e.g. accounts/123456/locations/789012
+        'ACCESS_TOKEN': env.str('GOOGLE_BUSINESS_ACCESS_TOKEN', default=''),
+        'REFRESH_TOKEN': env.str('GOOGLE_BUSINESS_REFRESH_TOKEN', default=''),
+        'CLIENT_ID': env.str('GOOGLE_BUSINESS_CLIENT_ID', default=''),
+        'CLIENT_SECRET': env.str('GOOGLE_BUSINESS_CLIENT_SECRET', default=''),
+    },
 }
 ```
 
