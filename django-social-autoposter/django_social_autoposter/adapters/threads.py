@@ -111,6 +111,15 @@ class ThreadsAdapter(BaseSocialAdapter):
                         'raw_response': parent_data
                     }
                 creation_id = parent_data['id']
+                ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
+                if not ready:
+                    return {
+                        'success': False,
+                        'post_id': None,
+                        'post_url': None,
+                        'error': poll_err,
+                        'raw_response': parent_data
+                    }
 
             # Case B: Single Video, Single Image, or Text post
             else:
@@ -145,7 +154,7 @@ class ThreadsAdapter(BaseSocialAdapter):
                     }
 
                 creation_id = data_container['id']
-                if is_vid:
+                if len(media_list) == 1:
                     ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
                     if not ready:
                         return {
@@ -156,23 +165,32 @@ class ThreadsAdapter(BaseSocialAdapter):
                             'raw_response': data_container
                         }
 
-            # Step 2: Publish Threads Container
+            # Step 2: Publish Threads Container (with brief retry if Meta container propagation lags)
             publish_url = f"https://graph.threads.net/v1.0/{user_id}/threads_publish"
-            res_publish = requests.post(publish_url, data={
-                'creation_id': creation_id,
-                'access_token': access_token,
-            }, timeout=30)
-            data_publish = res_publish.json() if res_publish.content else {}
+            data_publish = {}
+            res_publish = None
+            for pub_attempt in range(3):
+                res_publish = requests.post(publish_url, data={
+                    'creation_id': creation_id,
+                    'access_token': access_token,
+                }, timeout=30)
+                data_publish = res_publish.json() if res_publish.content else {}
 
-            if res_publish.status_code == 200 and 'id' in data_publish:
-                post_id = str(data_publish['id'])
-                return {
-                    'success': True,
-                    'post_id': post_id,
-                    'post_url': f"https://www.threads.net/post/{post_id}",
-                    'error': None,
-                    'raw_response': data_publish
-                }
+                if res_publish.status_code == 200 and 'id' in data_publish:
+                    post_id = str(data_publish['id'])
+                    return {
+                        'success': True,
+                        'post_id': post_id,
+                        'post_url': f"https://www.threads.net/post/{post_id}",
+                        'error': None,
+                        'raw_response': data_publish
+                    }
+
+                err_preview = data_publish.get('error', {}).get('message') if isinstance(data_publish.get('error'), dict) else str(data_publish)
+                if pub_attempt < 2 and ('does not exist' in str(err_preview).lower() or 'not ready' in str(err_preview).lower()):
+                    time.sleep(3)
+                    continue
+                break
 
             err = data_publish.get('error', {}).get('message') if isinstance(data_publish.get('error'), dict) else str(data_publish)
             return {

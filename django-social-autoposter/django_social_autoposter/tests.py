@@ -350,9 +350,13 @@ class SocialAutoPosterModelAndServiceTests(TestCase):
         self.assertIn('attached_media[0]', feed_call[1]['data'])
         self.assertIn('attached_media[1]', feed_call[1]['data'])
 
+    @patch('requests.get')
     @patch('requests.post')
-    def test_threads_adapter_carousel(self, mock_post):
+    def test_threads_adapter_carousel(self, mock_post, mock_get):
         adapter = ThreadsAdapter({'page_or_account_id': 'th_123', 'access_token': 'tok_456'})
+        mock_status = MagicMock(status_code=200, content=b'{"status": "FINISHED"}')
+        mock_status.json.return_value = {"status": "FINISHED"}
+        mock_get.return_value = mock_status
         broadcast = SocialBroadcast.objects.create(
             title="Threads Carousel",
             message="Multiple slides on Threads",
