@@ -47,6 +47,24 @@ This is an open-source Django Rest Framework API for building a powerful and fle
    python manage.py runserver
    ```
 
+## Background & Scheduled Task Architecture
+
+This project handles asynchronous and scheduled tasks **without Celery, Redis, or an external message broker**, using Python's `concurrent.futures.ThreadPoolExecutor` and a database-backed Django management command:
+
+1. **Immediate Social Broadcasts (`django-social-autoposter`)**:
+   - `SocialBroadcastService.broadcast(..., async_dispatch=True)` creates a `SocialBroadcast` and `SocialPostLog` (`status='pending'`) records, then submits each platform's `_execute_publish()` call to `concurrent.futures.ThreadPoolExecutor(max_workers=min(len(tasks), 4))` so HTTP requests return immediately while up to 4 platforms publish concurrently.
+   - Once `pending_count == 0`, `_execute_publish()` finalizes the broadcast status (`completed` or `failed`) and spawns a daemon `threading.Thread` running `cleanup_expired_temp_media()` to purge ephemeral uploads.
+2. **Blog Auto-Posting (`django-drf-blog-api`)**:
+   - On `Post` creation (`post_save`), `trigger_social_auto_post` submits `dispatch_social_posts(instance.id)` to `concurrent.futures.ThreadPoolExecutor(max_workers=3)`.
+3. **Scheduled Broadcasts & Direct Messages**:
+   - Future-dated items (`scheduled_at`) are stored in the database with `status='scheduled'` and no background thread is spawned until due.
+   - Run the built-in management command periodically via cron, systemd timer, or container job runner:
+     ```bash
+     python manage.py process_scheduled_social_posts
+     ```
+4. **Operational Trade-offs**:
+   - **Zero-broker simplicity**: No Redis/RabbitMQ/Celery workers to deploy or maintain.
+   - **In-process execution**: Immediate `ThreadPoolExecutor` tasks run inside the web worker process, so a server restart mid-publish interrupts in-flight threads. Scheduled jobs (`scheduled_at`) are persisted in the database and survive restarts.
 
 ## Contributing
 

@@ -511,6 +511,13 @@ Run periodically via system crontab:
 python manage.py process_scheduled_social_posts
 ```
 
+### ⚙️ How Background Tasks Are Handled (Zero-Broker Architecture)
+Both `django-social-autoposter` and `django-drf-blog-api` run background tasks **without Celery or Redis**:
+- **Immediate Social Broadcasts**: `_dispatch_broadcast_tasks()` in `django_social_autoposter/services.py` submits each platform's `_execute_publish()` to `concurrent.futures.ThreadPoolExecutor(max_workers=min(len(tasks), 4))`. When `pending_count == 0`, it finalizes `SocialBroadcast.status` and runs `cleanup_expired_temp_media()` in a daemon `threading.Thread`.
+- **Blog Auto-Posting**: `trigger_social_auto_post` (`post_save` on `Post` in `django_drf_blog_api/signals.py`) submits `dispatch_social_posts(instance.id)` to `concurrent.futures.ThreadPoolExecutor(max_workers=3)`.
+- **Scheduled Posts & DMs**: Records with a future `scheduled_at` stay in the database (`status='scheduled'`) until `python manage.py process_scheduled_social_posts` executes them via cron/task runner.
+- **Note**: Immediate `ThreadPoolExecutor` threads run inside the web process (restarting the server interrupts in-flight threads), whereas `scheduled_at` items are persisted in the database and survive restarts.
+
 ### 🐍 Python Service Usage in Any Django App
 ```python
 from datetime import timedelta
