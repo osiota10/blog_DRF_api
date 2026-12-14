@@ -330,6 +330,7 @@ Run the processor every 5 minutes:
 | `/social/configs/` | `GET`, `POST` | List or create database-backed platform credential overrides. |
 | `/social/configs/<id>/` | `GET`, `PUT`, `DELETE` | Edit or delete platform credentials. |
 | `/social/logs/` | `GET` | Search and filter post execution logs (`?platform=facebook&status=published`). |
+| `/social/broadcast/?created_by=<id>` | `GET` | Filter broadcasts by creator user ID (`created_by` / `created_by_details` included in response). |
 | `/social/messages/send/` | `POST` | Send a direct message immediately or schedule with `scheduled_at`. |
 | `/social/messages/` | `GET` | List logged direct messages (`?platform=whatsapp&status=scheduled`). |
 | `/social/messages/<id>/` | `GET`, `DELETE` | Retrieve delivery details or delete a direct message log. |
@@ -392,6 +393,37 @@ async function publishToAllSocialMedia(userToken) {
 
   console.log("Broadcast Result:", response.data);
 }
+```
+
+---
+
+## 🔐 Machine-to-Machine Automation (`X-API-Key` / n8n)
+
+Broadcast and publishing endpoints accept **either** standard JWT/Session authentication (`IsAuthenticated`) **or** a permanent API key header (`HasAutomationAPIKey`):
+
+1. Configure `N8N_AUTOMATION_API_KEY` in `settings.py`:
+   ```python
+   N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')
+   ```
+2. Set `N8N_AUTOMATION_API_KEY=<secure-random-key>` in `.env`.
+3. Send `X-API-Key: <your-key>` on requests to `/social/broadcast/`, `/social/broadcast/<id>/`, `/social/logs/`, `/social/scheduled/`, and `/social/temp-media/`. When authenticated via API key, `created_by` automatically falls back to the primary superuser/staff account.
+
+`POST /social/broadcast/` accepts both JSON and `multipart/form-data` (for binary image/video uploads, which are uploaded automatically via `temp_media` and auto-purged after completion):
+
+```bash
+# JSON
+curl -X POST https://your-domain.com/social/broadcast/ \
+  -H "X-API-Key: <your-N8N_AUTOMATION_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Automated Update","message":"Posted from n8n","platforms":["facebook","instagram"]}'
+
+# Multipart / Binary Upload
+curl -X POST https://your-domain.com/social/broadcast/ \
+  -H "X-API-Key: <your-N8N_AUTOMATION_API_KEY>" \
+  -F "title=Automated Update" \
+  -F "message=Posted from n8n with image" \
+  -F "platforms=instagram,facebook" \
+  -F "image=@/path/to/image.jpg"
 ```
 
 ---

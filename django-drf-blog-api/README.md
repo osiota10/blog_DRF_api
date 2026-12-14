@@ -221,5 +221,25 @@ async function createBlogPost(token) {
 
 ---
 
+## 🔐 Machine-to-Machine Automation (`X-API-Key` / n8n)
+
+`POST /django_drf_blog_api/post` and `GET /django_drf_blog_api/social-logs/` accept **either** standard JWT/Session authentication (`IsAuthenticated`) **or** the `X-API-Key` header (`HasAutomationAPIKey`):
+
+1. Add to `settings.py`:
+   ```python
+   N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')
+   ```
+2. Set `N8N_AUTOMATION_API_KEY=<secure-random-key>` in `.env`.
+3. When authenticated via `X-API-Key`, `PostView` automatically falls back to the primary superuser/staff account as the post author. Both JSON and `multipart/form-data` (for binary `featured_image` uploads stored in `MediaAsset`) are supported:
+
+```bash
+curl -X POST https://your-domain.com/django_drf_blog_api/post \
+  -H "X-API-Key: <your-N8N_AUTOMATION_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"New n8n Post","content":"<p>Hello world</p>","category":1}'
+```
+
+---
+
 ## 📄 License
 BSD 3-Clause License. Maintained by Osiota Samuel Obrozie.

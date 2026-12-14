@@ -550,3 +550,10 @@ dm = SocialMessagingService.send_message(
 )
 ```
 
+### 🔐 Machine-to-Machine Automation (`X-API-Key` / n8n)
+Both `django-social-autoposter` (`POST /social/broadcast/`, `/social/temp-media/`, `/social/logs/`, `/social/scheduled/`) and `django-drf-blog-api` (`POST /django_drf_blog_api/post`, `GET /django_drf_blog_api/social-logs/`) support permanent API key authentication alongside JWT/Session auth via `HasAutomationAPIKey`:
+- Configure `N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')` in `settings.py` and `.env` (see `.env.example`).
+- Pass `-H "X-API-Key: <key>"` on requests. When authenticated via API key, `created_by` / post `author` gracefully falls back to the primary superuser/staff account.
+- Both `POST /social/broadcast/` and `POST /django_drf_blog_api/post` accept `application/json` and `multipart/form-data` (for binary image/video uploads).
+- `GET /social/broadcast/` returns `created_by` and `created_by_details` and supports `?created_by=<user_id>` filtering.
+

@@ -98,3 +98,9 @@ Run periodically via cron or task runner:
 .. code-block:: bash
 
     python manage.py process_scheduled_social_posts
+
+Additional Capabilities (v0.7.0 – v0.10.0)
+------------------------------------------
+- **Ephemeral Temp Media Upload**: ``POST`` / ``DELETE`` ``/social/temp-media/`` uploads temporary media to Cloudinary (or ``default_storage`` fallback) and auto-purges completed or expired assets (>2 hours).
+- **Creator Attribution**: ``SocialBroadcast`` tracks ``created_by`` (with ``created_by_details`` in serializer output and ``?created_by=<user_id>`` filtering).
+- **Automation API Key Auth (n8n)**: Set ``N8N_AUTOMATION_API_KEY`` in ``settings.py`` / ``.env`` and send ``X-API-Key: <key>`` to broadcast endpoints (supports both JSON and ``multipart/form-data`` binary uploads; falls back to the primary admin/owner account for ``created_by``).
