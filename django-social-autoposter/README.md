@@ -399,14 +399,30 @@ async function publishToAllSocialMedia(userToken) {
 
 ## 🔐 Machine-to-Machine Automation (`X-API-Key` / n8n)
 
-Broadcast and publishing endpoints accept **either** standard JWT/Session authentication (`IsAuthenticated`) **or** a permanent API key header (`HasAutomationAPIKey`):
+Broadcast and publishing endpoints accept **either** standard JWT/Session authentication (`IsAuthenticated`) **or** a user-bound `X-API-Key` header (`AutomationAPIKeyAuthentication` / `HasAutomationAPIKey`):
 
-1. Configure `N8N_AUTOMATION_API_KEY` in `settings.py`:
+### Option A: User-Bound API Keys (Recommended)
+1. Add the authentication backend to `REST_FRAMEWORK['DEFAULT_AUTHENTICATION_CLASSES']` in `settings.py`:
    ```python
-   N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')
+   'DEFAULT_AUTHENTICATION_CLASSES': (
+       'rest_framework_simplejwt.authentication.JWTAuthentication',
+       'django_social_autoposter.authentication.AutomationAPIKeyAuthentication',
+   ),
    ```
-2. Set `N8N_AUTOMATION_API_KEY=<secure-random-key>` in `.env`.
-3. Send `X-API-Key: <your-key>` on requests to `/social/broadcast/`, `/social/broadcast/<id>/`, `/social/logs/`, `/social/scheduled/`, and `/social/temp-media/`. When authenticated via API key, `created_by` automatically falls back to the primary superuser/staff account.
+2. Run `python manage.py migrate`, then create a key tied to a specific user in **Django Admin → Automation API Keys** (the raw `sk_...` key is shown once in a warning banner on creation) or programmatically:
+   ```python
+   from django.contrib.auth import get_user_model
+   from django_social_autoposter.models import AutomationAPIKey
+
+   user = get_user_model().objects.get(email="editor@example.com")
+   key_obj, raw_key = AutomationAPIKey.create_key(user=user, name="n8n Production")
+   print(raw_key)  # Save in n8n's X-API-Key header (shown only once)
+   ```
+   Every request using that key authenticates as `user`, updates `last_used_at`, and attributes `created_by` to that user. Uncheck `is_active` in Admin to revoke immediately.
+
+### Option B: Env Fallback (`N8N_AUTOMATION_API_KEY`)
+1. Configure `N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')` in `settings.py` and `.env`.
+2. Requests matching `N8N_AUTOMATION_API_KEY` fall back to the primary superuser/staff account for `created_by`.
 
 `POST /social/broadcast/` accepts both JSON and `multipart/form-data` (for binary image/video uploads, which are uploaded automatically via `temp_media` and auto-purged after completion):
 

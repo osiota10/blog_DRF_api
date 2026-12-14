@@ -225,12 +225,9 @@ async function createBlogPost(token) {
 
 `POST /django_drf_blog_api/post` and `GET /django_drf_blog_api/social-logs/` accept **either** standard JWT/Session authentication (`IsAuthenticated`) **or** the `X-API-Key` header (`HasAutomationAPIKey`):
 
-1. Add to `settings.py`:
-   ```python
-   N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')
-   ```
-2. Set `N8N_AUTOMATION_API_KEY=<secure-random-key>` in `.env`.
-3. When authenticated via `X-API-Key`, `PostView` automatically falls back to the primary superuser/staff account as the post author. Both JSON and `multipart/form-data` (for binary `featured_image` uploads stored in `MediaAsset`) are supported:
+1. **User-bound keys (recommended, with `django-social-autoposter>=0.11.0`)**: Create an `AutomationAPIKey` tied to a user in **Django Admin → Automation API Keys** (or `AutomationAPIKey.create_key(user, name)`). Add `'django_social_autoposter.authentication.AutomationAPIKeyAuthentication'` to `REST_FRAMEWORK['DEFAULT_AUTHENTICATION_CLASSES']`. Requests automatically authenticate as that user and set `post.author` to their `Author` profile.
+2. **Env fallback**: Set `N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')` in `settings.py` and `.env`. Requests matching that key fall back to the primary superuser/staff account as the post author.
+3. Both JSON and `multipart/form-data` (for binary `featured_image` uploads stored in `MediaAsset`) are supported:
 
 ```bash
 curl -X POST https://your-domain.com/django_drf_blog_api/post \
