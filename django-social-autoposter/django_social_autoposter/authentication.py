@@ -9,9 +9,9 @@ from rest_framework.exceptions import AuthenticationFailed
 def _get_fallback_admin_user():
     UserModel = get_user_model()
     return (
-        UserModel.objects.filter(is_superuser=True).order_by("id").first()
-        or UserModel.objects.filter(is_staff=True).order_by("id").first()
-        or UserModel.objects.order_by("id").first()
+        UserModel.objects.filter(is_superuser=True, is_active=True).order_by("id").first()
+        or UserModel.objects.filter(is_staff=True, is_active=True).order_by("id").first()
+        or UserModel.objects.filter(is_active=True).order_by("id").first()
     )
 
 
@@ -66,3 +66,6 @@ class AutomationAPIKeyAuthentication(BaseAuthentication):
         if not user:
             raise AuthenticationFailed("Invalid or inactive X-API-Key.")
         return (user, auth_obj)
+
+    def authenticate_header(self, request):
+        return "X-API-Key"
