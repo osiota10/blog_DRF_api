@@ -1,5 +1,5 @@
-from django.contrib import admin
-from .models import SocialPlatformConfig, SocialBroadcast, SocialPostLog, SocialDirectMessage
+from django.contrib import admin, messages
+from .models import SocialPlatformConfig, SocialBroadcast, SocialPostLog, SocialDirectMessage, AutomationAPIKey
 
 
 class SocialPostLogInline(admin.TabularInline):
@@ -45,4 +45,25 @@ class SocialDirectMessageAdmin(admin.ModelAdmin):
     list_display = ('id', 'platform', 'recipient_id', 'direction', 'status', 'scheduled_at', 'sent_at', 'external_message_id', 'created_at')
     list_filter = ('platform', 'status', 'direction', 'scheduled_at', 'created_at')
     search_fields = ('recipient_id', 'sender_id', 'external_message_id', 'message')
+
+
+@admin.register(AutomationAPIKey)
+class AutomationAPIKeyAdmin(admin.ModelAdmin):
+    list_display = ('name', 'user', 'key_prefix', 'is_active', 'last_used_at', 'created_at')
+    list_filter = ('is_active', 'created_at')
+    search_fields = ('name', 'key_prefix', 'user__email')
+    readonly_fields = ('key_prefix', 'last_used_at', 'created_at')
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            raw_key = AutomationAPIKey.generate_raw_key()
+            obj.key_prefix = raw_key[:12]
+            obj.key_hash = AutomationAPIKey.hash_key(raw_key)
+            super().save_model(request, obj, form, change)
+            messages.warning(
+                request,
+                f"API key created for {obj.user}. Copy this key now (it will NOT be shown again): {raw_key}",
+            )
+        else:
+            super().save_model(request, obj, form, change)
 

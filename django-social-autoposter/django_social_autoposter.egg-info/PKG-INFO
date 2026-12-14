@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: django-social-autoposter
-Version: 0.10.0
+Version: 0.11.0
 Summary: A reusable Django REST Framework package for broadcasting posts, sending direct messages, and scheduling publications across Facebook, Instagram, Threads, TikTok, X (Twitter), WhatsApp Business, LinkedIn, and more.
 Home-page: https://github.com/osiota10/blog_DRF_api
 Author: Osiota Samuel Obrozie
@@ -35,7 +35,7 @@ django-social-autoposter
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **0.10.0**
+Current Version: **0.11.0**
 
 Quick Start
 -----------
@@ -129,3 +129,9 @@ Run periodically via cron or task runner:
 .. code-block:: bash
 
     python manage.py process_scheduled_social_posts
+
+Additional Capabilities (v0.7.0 – v0.10.0)
+------------------------------------------
+- **Ephemeral Temp Media Upload**: ``POST`` / ``DELETE`` ``/social/temp-media/`` uploads temporary media to Cloudinary (or ``default_storage`` fallback) and auto-purges completed or expired assets (>2 hours).
+- **Creator Attribution**: ``SocialBroadcast`` tracks ``created_by`` (with ``created_by_details`` in serializer output and ``?created_by=<user_id>`` filtering).
+- **Automation API Key Auth (n8n)**: Set ``N8N_AUTOMATION_API_KEY`` in ``settings.py`` / ``.env`` and send ``X-API-Key: <key>`` to broadcast endpoints (supports both JSON and ``multipart/form-data`` binary uploads; falls back to the primary admin/owner account for ``created_by``).

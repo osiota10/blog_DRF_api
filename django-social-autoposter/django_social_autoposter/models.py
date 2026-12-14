@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from django.conf import settings
 from django.db import models
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -176,4 +178,58 @@ class SocialDirectMessage(models.Model):
         ordering = ['-created_at']
         verbose_name = "Social Direct Message"
         verbose_name_plural = "Social Direct Messages"
+
+
+class AutomationAPIKey(models.Model):
+    """
+    User-bound machine-to-machine API key for X-API-Key authentication (e.g., n8n).
+    Stores only a SHA-256 hash and a short prefix; the raw key is shown only once at creation.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='automation_api_keys',
+        help_text="User account associated with requests authenticated by this key.",
+    )
+    name = models.CharField(
+        max_length=100,
+        help_text="Descriptive label (e.g. 'n8n Production', 'Marketing Bot').",
+    )
+    key_prefix = models.CharField(max_length=12, db_index=True, editable=False)
+    key_hash = models.CharField(max_length=64, unique=True, editable=False)
+    is_active = models.BooleanField(default=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @staticmethod
+    def hash_key(raw_key: str) -> str:
+        return hashlib.sha256(raw_key.encode('utf-8')).hexdigest()
+
+    @staticmethod
+    def generate_raw_key() -> str:
+        return f"sk_{secrets.token_urlsafe(32)}"
+
+    @classmethod
+    def create_key(cls, user, name: str):
+        raw_key = cls.generate_raw_key()
+        instance = cls.objects.create(
+            user=user,
+            name=name,
+            key_prefix=raw_key[:12],
+            key_hash=cls.hash_key(raw_key),
+        )
+        return instance, raw_key
+
+    def verify_key(self, raw_key: str) -> bool:
+        if not raw_key or not self.is_active:
+            return False
+        return secrets.compare_digest(self.hash_key(raw_key), self.key_hash)
+
+    def __str__(self):
+        return f"{self.name} ({self.key_prefix}...) -> {self.user}"
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Automation API Key"
+        verbose_name_plural = "Automation API Keys"
 

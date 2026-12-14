@@ -1343,3 +1343,45 @@ class AutomationAPIKeyTests(TestCase):
                 HTTP_X_API_KEY='anything',
             )
             self.assertEqual(res_empty.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_user_bound_automation_api_key(self):
+        from .models import AutomationAPIKey
+
+        bot_user = User.objects.create_user(
+            email='bot_owner@example.com', password='password123', first_name='Bot', last_name='Owner'
+        )
+        key_obj, raw_key = AutomationAPIKey.create_key(user=bot_user, name='n8n Bot Key')
+
+        # Raw key must NOT be stored in DB
+        self.assertNotEqual(key_obj.key_hash, raw_key)
+        self.assertTrue(key_obj.key_prefix.startswith('sk_'))
+        self.assertIsNone(key_obj.last_used_at)
+
+        future_str = (timezone.now() + timedelta(days=1)).isoformat()
+        res = self.client.post(
+            '/social/broadcast/',
+            {
+                'title': 'Bound Key Post',
+                'message': 'Attributed to bot_user',
+                'scheduled_at': future_str,
+            },
+            format='json',
+            HTTP_X_API_KEY=raw_key,
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['created_by'], bot_user.id)
+        self.assertEqual(res.data['created_by_details']['email'], 'bot_owner@example.com')
+
+        key_obj.refresh_from_db()
+        self.assertIsNotNone(key_obj.last_used_at)
+
+        # Deactivating the key immediately blocks access
+        key_obj.is_active = False
+        key_obj.save(update_fields=['is_active'])
+        res_revoked = self.client.post(
+            '/social/broadcast/',
+            {'message': 'Should fail'},
+            format='json',
+            HTTP_X_API_KEY=raw_key,
+        )
+        self.assertEqual(res_revoked.status_code, status.HTTP_401_UNAUTHORIZED)

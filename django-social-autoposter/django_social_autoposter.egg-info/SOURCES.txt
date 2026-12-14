@@ -7,6 +7,7 @@ setup.cfg
 django_social_autoposter/__init__.py
 django_social_autoposter/admin.py
 django_social_autoposter/apps.py
+django_social_autoposter/authentication.py
 django_social_autoposter/models.py
 django_social_autoposter/permissions.py
 django_social_autoposter/serializer.py
@@ -23,6 +24,7 @@ django_social_autoposter.egg-info/top_level.txt
 django_social_autoposter/__pycache__/__init__.cpython-313.pyc
 django_social_autoposter/__pycache__/admin.cpython-313.pyc
 django_social_autoposter/__pycache__/apps.cpython-313.pyc
+django_social_autoposter/__pycache__/authentication.cpython-313.pyc
 django_social_autoposter/__pycache__/models.cpython-313.pyc
 django_social_autoposter/__pycache__/permissions.cpython-313.pyc
 django_social_autoposter/__pycache__/serializer.cpython-313.pyc
@@ -65,6 +67,7 @@ django_social_autoposter/migrations/0005_socialbroadcast_published_at_and_more.p
 django_social_autoposter/migrations/0006_socialbroadcast_media_urls.py
 django_social_autoposter/migrations/0007_socialbroadcast_created_by.py
 django_social_autoposter/migrations/0008_alter_socialdirectmessage_platform_and_more.py
+django_social_autoposter/migrations/0009_automationapikey.py
 django_social_autoposter/migrations/__init__.py
 django_social_autoposter/migrations/__pycache__/0001_initial.cpython-313.pyc
 django_social_autoposter/migrations/__pycache__/0002_socialplatformconfig_access_token_secret_and_more.cpython-313.pyc
@@ -74,4 +77,5 @@ django_social_autoposter/migrations/__pycache__/0005_socialbroadcast_published_a
 django_social_autoposter/migrations/__pycache__/0006_socialbroadcast_media_urls.cpython-313.pyc
 django_social_autoposter/migrations/__pycache__/0007_socialbroadcast_created_by.cpython-313.pyc
 django_social_autoposter/migrations/__pycache__/0008_alter_socialdirectmessage_platform_and_more.cpython-313.pyc
+django_social_autoposter/migrations/__pycache__/0009_automationapikey.cpython-313.pyc
 django_social_autoposter/migrations/__pycache__/__init__.cpython-313.pyc

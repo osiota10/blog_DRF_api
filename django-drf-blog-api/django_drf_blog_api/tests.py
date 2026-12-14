@@ -306,3 +306,21 @@ class BlogAutomationAPIKeyTests(TestCase):
                 'title': 'Blocked', 'content': 'Empty cfg', 'category': self.category.id
             }, format='json', HTTP_X_API_KEY='blog-n8n-secret')
             self.assertEqual(r_empty.status_code, 401)
+
+    @patch('django_drf_blog_api.signals.trigger_social_auto_post')
+    def test_post_create_with_user_bound_api_key(self, _mock_sig):
+        from django_social_autoposter.models import AutomationAPIKey
+
+        editor = User.objects.create_user(
+            email='editor_key@example.com', password='password123'
+        )
+        _, raw_key = AutomationAPIKey.create_key(user=editor, name='Editor n8n Key')
+
+        r_ok = self.client.post('/django_drf_blog_api/post', {
+            'title': 'Editor Key Post',
+            'content': '<p>Authored by editor</p>',
+            'category': self.category.id,
+        }, format='json', HTTP_X_API_KEY=raw_key)
+        self.assertEqual(r_ok.status_code, 201)
+        created = Post.objects.get(id=r_ok.data['id'])
+        self.assertEqual(created.author.user_id, editor.id)
