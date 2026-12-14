@@ -1267,3 +1267,79 @@ class CreatedByBroadcastTests(TestCase):
         self.assertEqual(payload['callToAction']['url'], 'https://example.com/offer')
         self.assertEqual(payload['media'][0]['mediaFormat'], 'PHOTO')
         self.assertEqual(payload['media'][1]['mediaFormat'], 'VIDEO')
+
+
+class AutomationAPIKeyTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_superuser(
+            email='n8nadmin@example.com', password='password123', first_name='Site', last_name='Owner'
+        )
+
+    def test_broadcast_api_key_auth_json_and_multipart(self):
+        from django.test import override_settings
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with override_settings(N8N_AUTOMATION_API_KEY='super-secret-n8n-key'):
+            # Missing key -> 401
+            res_no_key = self.client.post('/social/broadcast/', {'message': 'Hello'}, format='json')
+            self.assertEqual(res_no_key.status_code, status.HTTP_401_UNAUTHORIZED)
+
+            # Wrong key -> 401
+            res_bad_key = self.client.post(
+                '/social/broadcast/',
+                {'message': 'Hello'},
+                format='json',
+                HTTP_X_API_KEY='wrong-key',
+            )
+            self.assertEqual(res_bad_key.status_code, status.HTTP_401_UNAUTHORIZED)
+
+            # Valid key + JSON payload -> 201, created_by falls back to primary admin
+            future_str = (timezone.now() + timedelta(days=1)).isoformat()
+            res_ok = self.client.post(
+                '/social/broadcast/',
+                {
+                    'title': 'n8n JSON Post',
+                    'message': 'Automated via X-API-Key',
+                    'platforms': ['facebook', 'instagram'],
+                    'scheduled_at': future_str,
+                },
+                format='json',
+                HTTP_X_API_KEY='super-secret-n8n-key',
+            )
+            self.assertEqual(res_ok.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(res_ok.data['created_by'], self.admin.id)
+
+            # Valid key + multipart/form-data with binary image upload -> 201
+            with patch(
+                'django_social_autoposter.views.upload_temp_media',
+                return_value={'url': 'https://res.cloudinary.com/demo/image/upload/banner.png'},
+            ) as mock_upload:
+                fake_img = SimpleUploadedFile('banner.png', b'png-bytes', content_type='image/png')
+                res_mp = self.client.post(
+                    '/social/broadcast/',
+                    {
+                        'title': 'n8n Multipart Post',
+                        'message': 'Automated with binary upload',
+                        'platforms': 'instagram,facebook',
+                        'scheduled_at': future_str,
+                        'image': fake_img,
+                    },
+                    format='multipart',
+                    HTTP_X_API_KEY='super-secret-n8n-key',
+                )
+            mock_upload.assert_called_once()
+            self.assertEqual(res_mp.status_code, status.HTTP_201_CREATED, res_mp.data)
+            self.assertEqual(res_mp.data['created_by'], self.admin.id)
+            self.assertEqual(res_mp.data['image_url'], 'https://res.cloudinary.com/demo/image/upload/banner.png')
+            self.assertEqual(res_mp.data['target_platforms'], ['instagram', 'facebook'])
+
+        # Empty configured key must reject X-API-Key
+        with override_settings(N8N_AUTOMATION_API_KEY=''):
+            res_empty = self.client.post(
+                '/social/broadcast/',
+                {'message': 'Hello'},
+                format='json',
+                HTTP_X_API_KEY='anything',
+            )
+            self.assertEqual(res_empty.status_code, status.HTTP_401_UNAUTHORIZED)

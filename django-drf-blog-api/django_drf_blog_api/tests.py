@@ -262,3 +262,47 @@ class SocialAutoPosterTests(TestCase):
         self.assertEqual(mock_post.call_args_list[1][1]['data']['media_type'], 'VIDEO')
         self.assertEqual(mock_post.call_args_list[1][1]['data']['video_url'], 'https://example.com/reel.mp4')
         self.assertEqual(mock_post.call_args_list[2][1]['data']['media_type'], 'CAROUSEL')
+
+
+class BlogAutomationAPIKeyTests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.admin = User.objects.create_superuser(
+            email='blogadmin@example.com', password='password123'
+        )
+        self.category = Category.objects.create(name='Automation')
+
+    @patch('django_drf_blog_api.signals.trigger_social_auto_post')
+    def test_post_create_with_api_key_and_fallback_author(self, _mock_sig):
+        from django.test import override_settings
+
+        with override_settings(N8N_AUTOMATION_API_KEY='blog-n8n-secret'):
+            # Unauthenticated without header -> 401
+            r_unauth = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Blocked', 'content': 'No key', 'category': self.category.id
+            }, format='json')
+            self.assertEqual(r_unauth.status_code, 401)
+
+            # Wrong key -> 401
+            r_bad = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Blocked', 'content': 'Bad key', 'category': self.category.id
+            }, format='json', HTTP_X_API_KEY='wrong')
+            self.assertEqual(r_bad.status_code, 401)
+
+            # Valid key -> 201 and falls back to primary admin author
+            r_ok = self.client.post('/django_drf_blog_api/post', {
+                'title': 'n8n Blog Post',
+                'content': '<p>Automated content</p>',
+                'category': self.category.id,
+            }, format='json', HTTP_X_API_KEY='blog-n8n-secret')
+            self.assertEqual(r_ok.status_code, 201)
+            created = Post.objects.get(id=r_ok.data['id'])
+            self.assertEqual(created.author.user_id, self.admin.id)
+
+        # Empty configured key -> 401
+        with override_settings(N8N_AUTOMATION_API_KEY=''):
+            r_empty = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Blocked', 'content': 'Empty cfg', 'category': self.category.id
+            }, format='json', HTTP_X_API_KEY='blog-n8n-secret')
+            self.assertEqual(r_empty.status_code, 401)

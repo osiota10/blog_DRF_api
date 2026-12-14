@@ -346,3 +346,6 @@ SOCIAL_AUTO_POST = {
         'CLIENT_SECRET': env.str('GOOGLE_BUSINESS_CLIENT_SECRET', default=''),
     },
 }
+
+# Machine-to-machine automation API key (e.g., n8n via X-API-Key header)
+N8N_AUTOMATION_API_KEY = env('N8N_AUTOMATION_API_KEY', default='')

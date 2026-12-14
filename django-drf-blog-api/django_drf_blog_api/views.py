@@ -6,7 +6,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly, BasePermission, SAFE_METHODS
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from .permissions import HasAutomationAPIKey, get_request_or_admin_user
 from djoser.views import UserViewSet
 from rest_framework.views import APIView
 from rest_framework import status
@@ -225,14 +227,21 @@ class AuthorView(APIView):  # Profile Endpoint (Public GET / Authenticated Owner
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PostView(APIView):  # Authors & Admins
-    permission_classes = [IsAuthenticated,]
+class PostView(APIView):  # Authors, Admins & n8n Automation API Key
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def _get_effective_user(self, request):
+        return get_request_or_admin_user(request)
 
     def get(self, request, *args, **kwargs):
-        if request.user.is_superuser or request.user.is_staff:
+        effective_user = self._get_effective_user(request)
+        if not effective_user:
+            return Response({'error': 'No admin/owner user available.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if effective_user.is_superuser or effective_user.is_staff:
             posts = Post.objects.all().order_by('-pub_date')
         else:
-            author_profile, _ = Author.objects.get_or_create(user=self.request.user)
+            author_profile, _ = Author.objects.get_or_create(user=effective_user)
             posts = Post.objects.filter(author=author_profile).order_by('-pub_date')
         serializer = PostSerializer(posts, many=True)
         return Response(serializer.data)
@@ -242,10 +251,13 @@ class PostView(APIView):  # Authors & Admins
         if not post_id:
             return Response({'error': 'Post ID is required.'}, status=400)
 
-        author_profile, _ = Author.objects.get_or_create(user=self.request.user)
+        effective_user = self._get_effective_user(request)
+        if not effective_user:
+            return Response({'error': 'No admin/owner user available.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        author_profile, _ = Author.objects.get_or_create(user=effective_user)
 
         try:
-            if request.user.is_superuser or request.user.is_staff:
+            if effective_user.is_superuser or effective_user.is_staff:
                 post = Post.objects.get(id=post_id)
             else:
                 post = Post.objects.get(id=post_id, author=author_profile)
@@ -257,7 +269,15 @@ class PostView(APIView):  # Authors & Admins
         excerpt = request.data.get('excerpt', post.excerpt)
         read_time = request.data.get('read_time') or request.data.get('readTime') or post.read_time
         featured_media_id = request.data.get('featured_media_id') or request.data.get('featured_media')
-        featured_image_url = request.data.get('featured_image_url') or request.data.get('featured_image')
+        featured_image_url = request.data.get('featured_image_url') or (
+            request.data.get('featured_image') if isinstance(request.data.get('featured_image'), str) else None
+        )
+        uploaded_image = (
+            request.FILES.get('featured_image')
+            or request.FILES.get('featured_media')
+            or request.FILES.get('image')
+            or request.FILES.get('file')
+        )
         featured_image_url_caption = request.data.get('featured_image_url_caption', post.featured_image_url_caption)
         magazine_series_id = request.data.get('magazine_series_id') or request.data.get('magazine_series')
         category_id = request.data.get('category')
@@ -278,7 +298,7 @@ class PostView(APIView):  # Authors & Admins
             except Category.DoesNotExist:
                 pass
 
-        if (request.user.is_superuser or request.user.is_staff) and author_id:
+        if (effective_user.is_superuser or effective_user.is_staff) and author_id:
             try:
                 post.author = Author.objects.get(id=author_id)
             except Author.DoesNotExist:
@@ -292,7 +312,14 @@ class PostView(APIView):  # Authors & Admins
         elif magazine_series_id is None and 'magazine_series_id' in request.data:
             post.magazine_series = None
 
-        if featured_media_id:
+        if uploaded_image:
+            post.featured_media = MediaAsset.objects.create(
+                title=title or getattr(uploaded_image, 'name', 'Featured Image'),
+                file=uploaded_image,
+                uploaded_by=effective_user,
+            )
+            post.featured_image_url = None
+        elif featured_media_id and str(featured_media_id).isdigit():
             try:
                 post.featured_media = MediaAsset.objects.get(id=featured_media_id)
             except MediaAsset.DoesNotExist:
@@ -320,7 +347,15 @@ class PostView(APIView):  # Authors & Admins
         pub_date = request.data.get('pub_date')
         slug = request.data.get('slug')
         featured_media_id = request.data.get('featured_media_id') or request.data.get('featured_media')
-        featured_image_url = request.data.get('featured_image_url') or request.data.get('featured_image')
+        featured_image_url = request.data.get('featured_image_url') or (
+            request.data.get('featured_image') if isinstance(request.data.get('featured_image'), str) else None
+        )
+        uploaded_image = (
+            request.FILES.get('featured_image')
+            or request.FILES.get('featured_media')
+            or request.FILES.get('image')
+            or request.FILES.get('file')
+        )
         featured_image_url_caption = request.data.get('featured_image_url_caption', '')
         magazine_series_id = request.data.get('magazine_series_id') or request.data.get('magazine_series')
         author_id = request.data.get('author_id') or request.data.get('author')
@@ -329,18 +364,28 @@ class PostView(APIView):  # Authors & Admins
             return Response({'error': 'Title, Content and Category are required fields.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
+            effective_user = self._get_effective_user(request)
+            if not effective_user:
+                return Response({'error': 'No admin/owner user available.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
             category = Category.objects.get(id=category_id) if (isinstance(category_id, int) or str(category_id).isdigit()) else Category.objects.get(name=category_id)
-            
-            if (request.user.is_superuser or request.user.is_staff) and author_id:
+
+            if (effective_user.is_superuser or effective_user.is_staff) and author_id:
                 try:
                     author_profile = Author.objects.get(id=author_id)
                 except Author.DoesNotExist:
-                    author_profile, _ = Author.objects.get_or_create(user=request.user)
+                    author_profile, _ = Author.objects.get_or_create(user=effective_user)
             else:
-                author_profile, _ = Author.objects.get_or_create(user=request.user)
+                author_profile, _ = Author.objects.get_or_create(user=effective_user)
 
             featured_media = None
-            if featured_media_id:
+            if uploaded_image:
+                featured_media = MediaAsset.objects.create(
+                    title=title or getattr(uploaded_image, 'name', 'Featured Image'),
+                    file=uploaded_image,
+                    uploaded_by=effective_user,
+                )
+            elif featured_media_id and str(featured_media_id).isdigit():
                 try:
                     featured_media = MediaAsset.objects.get(id=featured_media_id)
                 except MediaAsset.DoesNotExist:
@@ -374,9 +419,12 @@ class PostView(APIView):  # Authors & Admins
 
     def delete(self, request, *args, **kwargs):
         post_id = request.data.get('id')
-        author_profile, _ = Author.objects.get_or_create(user=self.request.user)
+        effective_user = self._get_effective_user(request)
+        if not effective_user:
+            return Response({'error': 'No admin/owner user available.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        author_profile, _ = Author.objects.get_or_create(user=effective_user)
         try:
-            if self.request.user.is_superuser or self.request.user.is_staff:
+            if effective_user.is_superuser or effective_user.is_staff:
                 post = Post.objects.get(id=post_id)
             else:
                 post = Post.objects.get(id=post_id, author=author_profile)
@@ -528,4 +576,4 @@ class SocialPlatformConfigDetailView(generics.RetrieveUpdateDestroyAPIView):
 class SocialPostLogView(generics.ListAPIView):
     queryset = SocialPostLog.objects.all()
     serializer_class = SocialPostLogSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]

@@ -1,9 +1,11 @@
+import json
 import threading
 from rest_framework.views import APIView
 from rest_framework import generics, status
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from .permissions import HasAutomationAPIKey, get_request_or_admin_user
 from .temp_media import (
     TEMP_SOCIAL_FOLDER,
     cleanup_expired_temp_media,
@@ -29,7 +31,8 @@ class SocialBroadcastView(APIView):
          Optional query filter: ?status=scheduled
     POST: Compose and broadcast a post immediately or schedule it for a future timestamp.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request, *args, **kwargs):
         qs = SocialBroadcast.objects.select_related("created_by").prefetch_related("logs").order_by('-created_at')
@@ -43,8 +46,48 @@ class SocialBroadcastView(APIView):
         serializer = SocialBroadcastSerializer(qs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    def _normalize_list_field(self, value):
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith('['):
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, list):
+                        return parsed
+                except (ValueError, TypeError):
+                    pass
+            return [item.strip() for item in raw.split(',') if item.strip()]
+        return value
+
     def post(self, request, *args, **kwargs):
-        serializer = SocialBroadcastCreateSerializer(data=request.data)
+        payload = {}
+        for key in ('message', 'title', 'link_url', 'image_url', 'media_urls', 'platforms', 'scheduled_at'):
+            if key in request.data:
+                payload[key] = request.data.get(key)
+        if 'platforms' in payload:
+            payload['platforms'] = self._normalize_list_field(payload['platforms'])
+        if 'media_urls' in payload:
+            payload['media_urls'] = self._normalize_list_field(payload['media_urls'])
+
+        uploaded_files = []
+        for field_name in ('file', 'media', 'image', 'video'):
+            uploaded_files.extend(request.FILES.getlist(field_name))
+        if uploaded_files:
+            uploaded_urls = [upload_temp_media(f, request=request).get('url') for f in uploaded_files]
+            uploaded_urls = [u for u in uploaded_urls if u]
+            if uploaded_urls:
+                if not payload.get('image_url'):
+                    payload['image_url'] = uploaded_urls[0]
+                    extra_urls = uploaded_urls[1:]
+                else:
+                    extra_urls = uploaded_urls
+                if extra_urls:
+                    existing = list(payload.get('media_urls') or [])
+                    payload['media_urls'] = existing + extra_urls
+
+        serializer = SocialBroadcastCreateSerializer(data=payload)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -58,7 +101,7 @@ class SocialBroadcastView(APIView):
             platforms=data.get('platforms'),
             async_dispatch=True,
             scheduled_at=data.get('scheduled_at'),
-            created_by=request.user if getattr(request.user, "is_authenticated", False) else None,
+            created_by=get_request_or_admin_user(request),
         )
 
         return Response(SocialBroadcastSerializer(broadcast).data, status=status.HTTP_201_CREATED)
@@ -69,7 +112,7 @@ class SocialBroadcastDetailView(APIView):
     GET: Retrieve details of a specific broadcast including per-platform logs.
     DELETE: Delete a broadcast record.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
 
     def get(self, request, pk=None, *args, **kwargs):
         try:
@@ -114,7 +157,7 @@ class SocialPostLogListView(generics.ListAPIView):
     ?status=published
     ?broadcast_id=1
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
     serializer_class = SocialPostLogSerializer
 
     def get_queryset(self):
@@ -203,7 +246,7 @@ class SocialBroadcastCancelAPIView(APIView):
     """
     POST: Cancel a scheduled social broadcast.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
 
     def post(self, request, pk=None, *args, **kwargs):
         try:
@@ -217,7 +260,7 @@ class SocialBroadcastPublishNowAPIView(APIView):
     """
     POST: Force immediate publication of a scheduled broadcast.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
 
     def post(self, request, pk=None, *args, **kwargs):
         try:
@@ -231,7 +274,7 @@ class SocialBroadcastRescheduleAPIView(APIView):
     """
     POST: Reschedule an existing scheduled broadcast to a new timestamp.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
 
     def post(self, request, pk=None, *args, **kwargs):
         serializer = RescheduleRequestSerializer(data=request.data)
@@ -301,7 +344,7 @@ class SocialScheduledOverviewAPIView(APIView):
     """
     GET: Unified overview of all upcoming scheduled broadcasts and direct messages.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
 
     def get(self, request, *args, **kwargs):
         scheduled_broadcasts = SocialBroadcast.objects.filter(status='scheduled').order_by('scheduled_at')
@@ -319,7 +362,7 @@ class TemporarySocialMediaUploadView(APIView):
           persisting it to a permanent Media Library.
     DELETE: Immediately remove an unused temporary asset.
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated | HasAutomationAPIKey]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, *args, **kwargs):
