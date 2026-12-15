@@ -324,3 +324,44 @@ class BlogAutomationAPIKeyTests(TestCase):
         self.assertEqual(r_ok.status_code, 201)
         created = Post.objects.get(id=r_ok.data['id'])
         self.assertEqual(created.author.user_id, editor.id)
+
+    @patch('django_drf_blog_api.signals.trigger_social_auto_post')
+    def test_resilient_category_resolver(self, _mock_sig):
+        from django.test import override_settings
+
+        with override_settings(N8N_AUTOMATION_API_KEY='cat-secret'):
+            # 1. Omitted category -> defaults to and creates "Tech News"
+            r_default = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Default Cat Post',
+                'content': '<p>Body</p>',
+            }, format='json', HTTP_X_API_KEY='cat-secret')
+            self.assertEqual(r_default.status_code, 201)
+            default_post = Post.objects.get(id=r_default.data['id'])
+            self.assertEqual(default_post.category.name, 'Tech News')
+
+            # 2. Case-insensitive match reuses existing "Tech News"
+            r_ci = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Case Insensitive Cat',
+                'content': '<p>Body</p>',
+                'category': 'tech news',
+            }, format='json', HTTP_X_API_KEY='cat-secret')
+            self.assertEqual(r_ci.status_code, 201)
+            self.assertEqual(Post.objects.get(id=r_ci.data['id']).category_id, default_post.category_id)
+
+            # 3. Unknown category string -> auto-creates title-cased category
+            r_new = self.client.post('/django_drf_blog_api/post', {
+                'title': 'New Cat Post',
+                'content': '<p>Body</p>',
+                'category': 'ai agents',
+            }, format='json', HTTP_X_API_KEY='cat-secret')
+            self.assertEqual(r_new.status_code, 201)
+            self.assertEqual(Post.objects.get(id=r_new.data['id']).category.name, 'Ai Agents')
+
+            # 4. Numeric ID lookup
+            r_id = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Numeric Cat Post',
+                'content': '<p>Body</p>',
+                'category': self.category.id,
+            }, format='json', HTTP_X_API_KEY='cat-secret')
+            self.assertEqual(r_id.status_code, 201)
+            self.assertEqual(Post.objects.get(id=r_id.data['id']).category_id, self.category.id)

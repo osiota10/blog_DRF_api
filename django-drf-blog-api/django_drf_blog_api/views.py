@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.utils.text import slugify
 from rest_framework import generics
 from .models import *
 from .serializer import *
@@ -234,6 +235,46 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
     def _get_effective_user(self, request):
         return get_request_or_admin_user(request)
 
+    def _resolve_category(self, raw_value):
+        """
+        Resiliently resolves a Category by numeric ID, case-insensitive slug/name,
+        or auto-creates it (defaulting to 'Tech News' when omitted/blank).
+        """
+        value = str(raw_value).strip() if raw_value is not None else ""
+        if not value:
+            value = "Tech News"
+
+        has_slug = any(f.name == "slug" for f in Category._meta.get_fields())
+        target_slug = slugify(value)
+
+        # 1. Numeric ID lookup
+        if value.isdigit():
+            cat = Category.objects.filter(id=int(value)).first()
+            if cat:
+                return cat
+
+        # 2. Case-insensitive lookup by slug or name
+        if has_slug and target_slug:
+            cat = Category.objects.filter(slug__iexact=target_slug).first()
+            if cat:
+                return cat
+
+        cat = Category.objects.filter(name__iexact=value).first()
+        if cat:
+            return cat
+
+        # 3. Auto-create when no match exists (respecting max_length=50 on Category.name)
+        display_name = value.title()[:50]
+        if has_slug:
+            cat, _ = Category.objects.get_or_create(
+                slug=(target_slug or slugify(display_name))[:50],
+                defaults={"name": display_name},
+            )
+            return cat
+
+        cat, _ = Category.objects.get_or_create(name=display_name)
+        return cat
+
     def get(self, request, *args, **kwargs):
         effective_user = self._get_effective_user(request)
         if not effective_user:
@@ -291,12 +332,8 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
         if slug:
             post.slug = slug
 
-        if category_id:
-            try:
-                cat_obj = Category.objects.get(id=category_id) if (isinstance(category_id, int) or str(category_id).isdigit()) else Category.objects.get(name=category_id)
-                post.category = cat_obj
-            except Category.DoesNotExist:
-                pass
+        if category_id is not None and str(category_id).strip() != "":
+            post.category = self._resolve_category(category_id)
 
         if (effective_user.is_superuser or effective_user.is_staff) and author_id:
             try:
@@ -360,15 +397,15 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
         magazine_series_id = request.data.get('magazine_series_id') or request.data.get('magazine_series')
         author_id = request.data.get('author_id') or request.data.get('author')
 
-        if not title or not content or not category_id:
-            return Response({'error': 'Title, Content and Category are required fields.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not title or not content:
+            return Response({'error': 'Title and Content are required fields.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             effective_user = self._get_effective_user(request)
             if not effective_user:
                 return Response({'error': 'No admin/owner user available.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-            category = Category.objects.get(id=category_id) if (isinstance(category_id, int) or str(category_id).isdigit()) else Category.objects.get(name=category_id)
+            category = self._resolve_category(category_id)
 
             if (effective_user.is_superuser or effective_user.is_staff) and author_id:
                 try:
