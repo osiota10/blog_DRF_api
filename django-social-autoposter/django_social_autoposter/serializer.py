@@ -64,6 +64,8 @@ class SocialPostLogSerializer(serializers.ModelSerializer):
             'status',
             'external_post_id',
             'external_post_url',
+            'comment_id',
+            'comment_error',
             'error_message',
             'response_data',
             'created_at',
@@ -95,6 +97,7 @@ class SocialBroadcastSerializer(serializers.ModelSerializer):
             'title',
             'message',
             'link_url',
+            'link_in_comment',
             'image_url',
             'media_urls',
             'all_media_urls',
@@ -116,6 +119,12 @@ class SocialBroadcastCreateSerializer(serializers.Serializer):
     message = serializers.CharField(required=True, help_text="The post message / caption to publish.")
     title = serializers.CharField(required=False, allow_blank=True, default="")
     link_url = serializers.URLField(required=False, allow_blank=True, default=None)
+    link_in_comment = serializers.BooleanField(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="If True and link_url is set, omits link from caption and posts it as the first comment."
+    )
     image_url = serializers.URLField(required=False, allow_blank=True, default=None)
     media_urls = serializers.ListField(
         child=serializers.URLField(),

@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 class TwitterAdapter(BaseSocialAdapter):
     platform_name = "twitter"
+    supports_comments = True
 
     def _upload_media(self, media_url: str, auth, auth_headers: dict, is_video: bool = False):
         """
@@ -326,4 +327,49 @@ class TwitterAdapter(BaseSocialAdapter):
                 'error': str(e),
                 'raw_response': None
             }
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        if not post_id:
+            return {'success': False, 'comment_id': None, 'error': 'Missing tweet ID for reply.', 'raw_response': None}
+
+        api_key = self.creds.get('api_key')
+        api_secret = self.creds.get('api_secret')
+        access_token = self.creds.get('access_token')
+        access_token_secret = self.creds.get('access_token_secret')
+        bearer_token = self.creds.get('bearer_token')
+
+        auth = None
+        headers = {"Content-Type": "application/json"}
+        if api_key and api_secret and access_token and access_token_secret:
+            try:
+                from requests_oauthlib import OAuth1
+                auth = OAuth1(
+                    api_key,
+                    client_secret=api_secret,
+                    resource_owner_key=access_token,
+                    resource_owner_secret=access_token_secret,
+                )
+            except ImportError:
+                return {'success': False, 'comment_id': None, 'error': "Library 'requests-oauthlib' is required.", 'raw_response': None}
+        elif bearer_token or access_token:
+            headers["Authorization"] = f"Bearer {bearer_token or access_token}"
+        else:
+            return {'success': False, 'comment_id': None, 'error': 'Missing Twitter credentials for reply.', 'raw_response': None}
+
+        try:
+            res = requests.post(
+                "https://api.twitter.com/2/tweets",
+                json={"text": text[:280], "reply": {"in_reply_to_tweet_id": str(post_id)}},
+                headers=headers,
+                auth=auth,
+                timeout=20,
+            )
+            data = res.json() if getattr(res, 'content', None) else {}
+            if res.status_code == 201 and 'data' in data:
+                return {'success': True, 'comment_id': str(data['data']['id']), 'error': None, 'raw_response': data}
+            err = data.get('detail') or data.get('errors') or str(data)
+            return {'success': False, 'comment_id': None, 'error': f"Twitter reply failed ({res.status_code}): {err}", 'raw_response': data}
+        except Exception as e:
+            logger.exception("Error posting Twitter reply")
+            return {'success': False, 'comment_id': None, 'error': str(e), 'raw_response': None}
 

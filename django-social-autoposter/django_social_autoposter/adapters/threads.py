@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 class ThreadsAdapter(BaseSocialAdapter):
     platform_name = "threads"
+    supports_comments = True
 
     def _wait_for_container_ready(self, container_id: str, access_token: str, max_attempts: int = 30, sleep_seconds: float = 4.0):
         """Polls Threads Graph API until a video container finishes processing."""
@@ -210,3 +211,36 @@ class ThreadsAdapter(BaseSocialAdapter):
                 'error': str(e),
                 'raw_response': None
             }
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        user_id = self.creds.get('page_or_account_id')
+        access_token = self.creds.get('access_token')
+        if not user_id or not access_token or not post_id:
+            return {'success': False, 'comment_id': None, 'error': 'Missing Threads User ID, Access Token, or post_id.', 'raw_response': None}
+        container_url = f"https://graph.threads.net/v1.0/{user_id}/threads"
+        publish_url = f"https://graph.threads.net/v1.0/{user_id}/threads_publish"
+        try:
+            res_c = requests.post(container_url, data={
+                'media_type': 'TEXT',
+                'text': text[:500],
+                'reply_to_id': str(post_id),
+                'access_token': access_token,
+            }, timeout=25)
+            data_c = res_c.json() if getattr(res_c, 'content', None) else {}
+            if res_c.status_code != 200 or 'id' not in data_c:
+                err = data_c.get('error', {}).get('message') if isinstance(data_c.get('error'), dict) else str(data_c)
+                return {'success': False, 'comment_id': None, 'error': f"Threads reply container failed: {err}", 'raw_response': data_c}
+
+            creation_id = data_c['id']
+            res_p = requests.post(publish_url, data={
+                'creation_id': creation_id,
+                'access_token': access_token,
+            }, timeout=25)
+            data_p = res_p.json() if getattr(res_p, 'content', None) else {}
+            if res_p.status_code == 200 and 'id' in data_p:
+                return {'success': True, 'comment_id': str(data_p['id']), 'error': None, 'raw_response': data_p}
+            err = data_p.get('error', {}).get('message') if isinstance(data_p.get('error'), dict) else str(data_p)
+            return {'success': False, 'comment_id': None, 'error': f"Threads reply publish failed: {err}", 'raw_response': data_p}
+        except Exception as e:
+            logger.exception("Error posting Threads reply comment")
+            return {'success': False, 'comment_id': None, 'error': str(e), 'raw_response': None}

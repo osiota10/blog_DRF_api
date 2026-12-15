@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 
 class FacebookAdapter(BaseSocialAdapter):
     platform_name = "facebook"
+    supports_comments = True
 
     def publish(self, broadcast) -> dict:
         page_id = self.creds.get('page_or_account_id')
@@ -26,13 +27,17 @@ class FacebookAdapter(BaseSocialAdapter):
             message_parts.append(broadcast.title)
         if broadcast.message:
             message_parts.append(broadcast.message)
+        use_comment_cta = self.should_put_link_in_comment(broadcast)
+        if use_comment_cta:
+            message_parts.append(self.LINK_IN_COMMENT_CTA)
         message = "\n\n".join(filter(None, message_parts))
 
         extra_data = getattr(broadcast, 'extra_data', None) or {}
         media_list = self.get_media_list(broadcast)
+        attach_link = bool(broadcast.link_url) and not use_comment_cta
 
         # Case 1: Multi-media carousel / album (2 or more images/videos, without overriding link_url)
-        if len(media_list) > 1 and not broadcast.link_url:
+        if len(media_list) > 1 and not attach_link:
             attached_ids = []
             for item_url in media_list:
                 if self.is_video_url(item_url):
@@ -67,7 +72,7 @@ class FacebookAdapter(BaseSocialAdapter):
                     payload[f'attached_media[{i}]'] = json.dumps({'media_fbid': mid})
 
         # Case 2: Single media post (video or photo, no link)
-        elif len(media_list) == 1 and not broadcast.link_url:
+        elif len(media_list) == 1 and not attach_link:
             single_url = media_list[0]
             if self.is_video_url(single_url, extra_data):
                 url = f"https://graph.facebook.com/v19.0/{page_id}/videos"
@@ -93,7 +98,7 @@ class FacebookAdapter(BaseSocialAdapter):
                 'message': message,
                 'access_token': access_token,
             }
-            if broadcast.link_url:
+            if attach_link:
                 payload['link'] = broadcast.link_url
 
         try:
@@ -197,4 +202,20 @@ class FacebookAdapter(BaseSocialAdapter):
                 'error': str(e),
                 'raw_response': None
             }
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        access_token = self.creds.get('access_token')
+        if not access_token or not post_id:
+            return {'success': False, 'comment_id': None, 'error': 'Missing Facebook Access Token or post_id.', 'raw_response': None}
+        url = f"https://graph.facebook.com/v19.0/{post_id}/comments"
+        try:
+            res = requests.post(url, data={'message': text, 'access_token': access_token}, timeout=20)
+            data = res.json() if getattr(res, 'content', None) else {}
+            if res.status_code == 200 and 'id' in data:
+                return {'success': True, 'comment_id': str(data['id']), 'error': None, 'raw_response': data}
+            err = data.get('error', {}).get('message') if isinstance(data.get('error'), dict) else str(data)
+            return {'success': False, 'comment_id': None, 'error': f"Facebook comment failed ({res.status_code}): {err}", 'raw_response': data}
+        except Exception as e:
+            logger.exception("Error posting Facebook comment")
+            return {'success': False, 'comment_id': None, 'error': str(e), 'raw_response': None}
 

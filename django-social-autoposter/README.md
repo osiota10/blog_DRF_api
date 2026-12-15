@@ -2,7 +2,7 @@
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **`0.11.1`**
+Current Version: **`0.12.0`**
 
 ---
 
@@ -18,6 +18,8 @@ Current Version: **`0.11.1`**
   * **LinkedIn**: Single & multi-asset image posts (`feedshare-image`) and video posts (`feedshare-video`) via LinkedIn Assets API.
   * **X / Twitter**: Chunked media upload (`media/upload.json` for up to 4 images or `tweet_video` with processing status polling) attached to `POST /2/tweets`.
   * **Google Business Profile (`google_business`)**: Local Posts API (`localPosts`) with `summary`, `callToAction` links, `PHOTO`/`VIDEO` media, and automatic OAuth 2.0 refresh-token renewal.
+* **First-Comment Link Posting (`link_in_comment`)**:
+  * Pass `"link_in_comment": true` (or set `SOCIAL_AUTO_POST['LINK_IN_COMMENT'] = True`) with a `link_url` to keep the raw link out of the post caption, append `"Full story in the comment below 👇"`, and automatically post `"Full story: <link_url>"` as the first comment/reply on **Facebook**, **Instagram**, **Threads**, **LinkedIn**, and **X / Twitter** (gracefully skipped on TikTok and Google Business Profile, where `callToAction` is used).
 * **Direct Messaging (DMs)**: Send direct messages to customers/users across:
   * **WhatsApp Business Cloud API** (text, images, documents, audio, video, templates)
   * **Facebook Messenger** (text, media attachments, Meta message tags)

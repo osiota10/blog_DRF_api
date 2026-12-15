@@ -104,6 +104,27 @@ def _execute_publish(broadcast_id: int, platform_name: str, log_id: int):
         log.external_post_url = result.get('post_url')
         log.response_data = result.get('raw_response') or {}
         log.error_message = None
+
+        # Post follow-up first comment containing link_url when link_in_comment is enabled
+        if (
+            log.external_post_id
+            and getattr(broadcast, 'link_in_comment', False)
+            and broadcast.link_url
+            and getattr(adapter, 'supports_comments', False)
+        ):
+            try:
+                comment_res = adapter.add_comment(
+                    str(log.external_post_id),
+                    f"Full story: {broadcast.link_url}",
+                )
+                if comment_res.get('success'):
+                    log.comment_id = str(comment_res.get('comment_id') or '')
+                    log.comment_error = None
+                else:
+                    log.comment_error = comment_res.get('error') or 'Failed to post link comment.'
+            except Exception as exc:
+                logger.warning("Failed posting link comment on %s (%s): %s", platform_name, log.external_post_id, exc)
+                log.comment_error = str(exc)
     else:
         log.status = 'failed'
         log.error_message = result.get('error')
@@ -160,6 +181,7 @@ class SocialBroadcastService:
         message: str,
         title: str = None,
         link_url: str = None,
+        link_in_comment: bool = None,
         image_url: str = None,
         media_urls: list = None,
         platforms: list = None,
@@ -213,10 +235,16 @@ class SocialBroadcastService:
             if scheduled_at and scheduled_at > timezone.now():
                 is_scheduled = True
 
+        if link_in_comment is None:
+            resolved_link_in_comment = bool(getattr(settings, 'SOCIAL_AUTO_POST', {}).get('LINK_IN_COMMENT', False))
+        else:
+            resolved_link_in_comment = bool(link_in_comment)
+
         broadcast = SocialBroadcast.objects.create(
             title=title,
             message=message,
             link_url=link_url,
+            link_in_comment=resolved_link_in_comment,
             image_url=image_url,
             media_urls=media_urls or [],
             target_platforms=target_platforms,

@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 class InstagramAdapter(BaseSocialAdapter):
     platform_name = "instagram"
+    supports_comments = True
 
     def _wait_for_container_ready(self, container_id: str, access_token: str, max_attempts: int = 30, sleep_seconds: float = 4.0):
         """Polls Meta Graph API until a video container finishes processing."""
@@ -60,7 +61,9 @@ class InstagramAdapter(BaseSocialAdapter):
             caption_parts.append(broadcast.title)
         if broadcast.message:
             caption_parts.append(broadcast.message)
-        if broadcast.link_url:
+        if self.should_put_link_in_comment(broadcast):
+            caption_parts.append(self.LINK_IN_COMMENT_CTA)
+        elif broadcast.link_url:
             caption_parts.append(f"\nLink: {broadcast.link_url}")
         caption = "\n\n".join(filter(None, caption_parts))
 
@@ -265,4 +268,20 @@ class InstagramAdapter(BaseSocialAdapter):
                 'error': str(e),
                 'raw_response': None
             }
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        access_token = self.creds.get('access_token')
+        if not access_token or not post_id:
+            return {'success': False, 'comment_id': None, 'error': 'Missing Instagram Access Token or media_id.', 'raw_response': None}
+        url = f"https://graph.facebook.com/v19.0/{post_id}/comments"
+        try:
+            res = requests.post(url, data={'message': text, 'access_token': access_token}, timeout=20)
+            data = res.json() if getattr(res, 'content', None) else {}
+            if res.status_code == 200 and 'id' in data:
+                return {'success': True, 'comment_id': str(data['id']), 'error': None, 'raw_response': data}
+            err = data.get('error', {}).get('message') if isinstance(data.get('error'), dict) else str(data)
+            return {'success': False, 'comment_id': None, 'error': f"Instagram comment failed ({res.status_code}): {err}", 'raw_response': data}
+        except Exception as e:
+            logger.exception("Error posting Instagram comment")
+            return {'success': False, 'comment_id': None, 'error': str(e), 'raw_response': None}
 

@@ -4,7 +4,7 @@ django-social-autoposter
 
 A standalone, modular Django REST Framework package for broadcasting social media posts, sending direct private messages, and scheduling publications across **Facebook Pages & Messenger**, **Instagram Business & Direct**, **WhatsApp Business Cloud API**, **Threads**, **TikTok**, **X (Twitter)**, and **LinkedIn** with unified logging, generic model linking, and environment-based configuration.
 
-Current Version: **0.11.1**
+Current Version: **0.12.0**
 
 Quick Start
 -----------
@@ -104,3 +104,4 @@ Additional Capabilities (v0.7.0 – v0.10.0)
 - **Ephemeral Temp Media Upload**: ``POST`` / ``DELETE`` ``/social/temp-media/`` uploads temporary media to Cloudinary (or ``default_storage`` fallback) and auto-purges completed or expired assets (>2 hours).
 - **Creator Attribution**: ``SocialBroadcast`` tracks ``created_by`` (with ``created_by_details`` in serializer output and ``?created_by=<user_id>`` filtering).
 - **Automation API Key Auth (n8n)**: Supports user-bound ``AutomationAPIKey`` records (created in Django Admin or via ``AutomationAPIKey.create_key(user, name)``, hashed with SHA-256, tracks ``last_used_at``, and sets ``request.user`` / ``created_by`` to the owning user) plus backward-compatible ``N8N_AUTOMATION_API_KEY`` env fallback. Add ``django_social_autoposter.authentication.AutomationAPIKeyAuthentication`` to ``REST_FRAMEWORK['DEFAULT_AUTHENTICATION_CLASSES']``.
+- **First-Comment Link Posting**: Set ``link_in_comment=True`` (or ``SOCIAL_AUTO_POST['LINK_IN_COMMENT'] = True``) to omit ``link_url`` from captions, append ``"Full story in the comment below"``, and post the link as the first comment/reply on Facebook, Instagram, Threads, LinkedIn, and X/Twitter.

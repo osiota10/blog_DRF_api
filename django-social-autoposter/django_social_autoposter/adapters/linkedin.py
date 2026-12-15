@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 class LinkedInAdapter(BaseSocialAdapter):
     platform_name = "linkedin"
+    supports_comments = True
 
     def _fetch_image_bytes(self, image_source: str):
         if not image_source:
@@ -246,8 +247,11 @@ class LinkedInAdapter(BaseSocialAdapter):
             }
 
         # 3. Build share_content based on uploaded assets or link
+        use_comment_cta = self.should_put_link_in_comment(broadcast)
         if asset_urns:
-            if broadcast.link_url:
+            if use_comment_cta:
+                commentary_parts.append(self.LINK_IN_COMMENT_CTA)
+            elif broadcast.link_url:
                 commentary_parts.append(broadcast.link_url)
             commentary = "\n\n".join(filter(None, commentary_parts)) or "New Update"
 
@@ -268,7 +272,7 @@ class LinkedInAdapter(BaseSocialAdapter):
                 "shareMediaCategory": share_category,
                 "media": media_items
             }
-        elif broadcast.link_url:
+        elif broadcast.link_url and not use_comment_cta:
             commentary = "\n\n".join(filter(None, commentary_parts)) or "New Update"
             share_content = {
                 "shareCommentary": {"text": commentary},
@@ -280,6 +284,8 @@ class LinkedInAdapter(BaseSocialAdapter):
                 }]
             }
         else:
+            if use_comment_cta:
+                commentary_parts.append(self.LINK_IN_COMMENT_CTA)
             commentary = "\n\n".join(filter(None, commentary_parts)) or "New Update"
             share_content = {
                 "shareCommentary": {"text": commentary},
@@ -389,4 +395,41 @@ class LinkedInAdapter(BaseSocialAdapter):
                 'error': str(e),
                 'raw_response': None
             }
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        from urllib.parse import quote
+        org_or_person_id = self.creds.get('page_or_account_id')
+        access_token = self.creds.get('access_token')
+        if not org_or_person_id or not access_token or not post_id:
+            return {'success': False, 'comment_id': None, 'error': 'Missing LinkedIn credentials or post URN.', 'raw_response': None}
+
+        if str(org_or_person_id).startswith("urn:li:"):
+            author_urn = str(org_or_person_id)
+        elif str(org_or_person_id).isdigit():
+            author_urn = f"urn:li:organization:{org_or_person_id}"
+        else:
+            author_urn = f"urn:li:person:{org_or_person_id}"
+
+        encoded_urn = quote(str(post_id), safe='')
+        url = f"https://api.linkedin.com/v2/socialActions/{encoded_urn}/comments"
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "X-Restli-Protocol-Version": "2.0.0",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "actor": author_urn,
+            "message": {"text": text},
+        }
+        try:
+            res = requests.post(url, json=payload, headers=headers, timeout=20)
+            data = res.json() if getattr(res, 'content', None) else {}
+            if res.status_code in (200, 201):
+                cid = data.get('id') or res.headers.get('x-restli-id') or res.headers.get('X-RestLi-Id')
+                return {'success': True, 'comment_id': str(cid) if cid else None, 'error': None, 'raw_response': data}
+            err = data.get('message') or str(data)
+            return {'success': False, 'comment_id': None, 'error': f"LinkedIn comment failed ({res.status_code}): {err}", 'raw_response': data}
+        except Exception as e:
+            logger.exception("Error posting LinkedIn comment")
+            return {'success': False, 'comment_id': None, 'error': str(e), 'raw_response': None}
 

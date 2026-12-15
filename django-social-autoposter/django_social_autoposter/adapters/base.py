@@ -9,6 +9,8 @@ class BaseSocialAdapter(ABC):
     Abstract Base Class for Social Media Platform Adapters.
     """
     platform_name = "base"
+    supports_comments = False
+    LINK_IN_COMMENT_CTA = "Full story in the comment below 👇"
     VIDEO_EXTENSIONS = ('.mp4', '.mov', '.m4v', '.webm', '.avi', '.mkv', '.mpeg')
 
     def __init__(self, creds: dict):
@@ -64,9 +66,29 @@ class BaseSocialAdapter(ABC):
             'raw_response': None
         }
 
+    def should_put_link_in_comment(self, broadcast) -> bool:
+        """Returns True if this adapter should omit link_url from the caption and post it in the first comment."""
+        return bool(
+            self.supports_comments
+            and getattr(broadcast, 'link_in_comment', False)
+            and getattr(broadcast, 'link_url', None)
+        )
+
+    def add_comment(self, post_id: str, text: str) -> dict:
+        """
+        Posts a follow-up comment/reply on an already-published post.
+        Returns: {'success': bool, 'comment_id': str or None, 'error': str or None, 'raw_response': dict or None}
+        """
+        return {
+            'success': False,
+            'comment_id': None,
+            'error': f"Comments are not supported for platform: {self.platform_name}",
+            'raw_response': None,
+        }
+
     def build_text_message(self, broadcast, max_length=None) -> str:
         """
-        Builds standard text message combining title, body, and link.
+        Builds standard text message combining title, body, and link (or CTA when link_in_comment is enabled).
         Truncates cleanly if max_length is specified.
         """
         parts = []
@@ -74,12 +96,20 @@ class BaseSocialAdapter(ABC):
             parts.append(broadcast.title)
         if broadcast.message:
             parts.append(broadcast.message)
-        if broadcast.link_url:
+
+        use_comment_cta = self.should_put_link_in_comment(broadcast)
+        if use_comment_cta:
+            parts.append(self.LINK_IN_COMMENT_CTA)
+        elif broadcast.link_url:
             parts.append(f"\n{broadcast.link_url}")
 
         full_text = "\n\n".join(filter(None, parts))
         if max_length and len(full_text) > max_length:
-            suffix = f"...\n{broadcast.link_url}" if broadcast.link_url else "..."
+            suffix = (
+                f"...\n{self.LINK_IN_COMMENT_CTA}"
+                if use_comment_cta
+                else (f"...\n{broadcast.link_url}" if broadcast.link_url else "...")
+            )
             cutoff = max(0, max_length - len(suffix))
             full_text = full_text[:cutoff].rstrip() + suffix
         return full_text

@@ -63,7 +63,7 @@ class SocialBroadcastView(APIView):
 
     def post(self, request, *args, **kwargs):
         payload = {}
-        for key in ('message', 'title', 'link_url', 'image_url', 'media_urls', 'platforms', 'scheduled_at'):
+        for key in ('message', 'title', 'link_url', 'link_in_comment', 'image_url', 'media_urls', 'platforms', 'scheduled_at'):
             if key in request.data:
                 payload[key] = request.data.get(key)
         if 'platforms' in payload:
@@ -96,6 +96,7 @@ class SocialBroadcastView(APIView):
             message=data.get('message'),
             title=data.get('title'),
             link_url=data.get('link_url'),
+            link_in_comment=data.get('link_in_comment'),
             image_url=data.get('image_url'),
             media_urls=data.get('media_urls'),
             platforms=data.get('platforms'),

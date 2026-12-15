@@ -1385,3 +1385,93 @@ class AutomationAPIKeyTests(TestCase):
             HTTP_X_API_KEY=raw_key,
         )
         self.assertEqual(res_revoked.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class LinkInCommentTests(TestCase):
+    @patch('requests.post')
+    def test_facebook_and_twitter_link_in_comment(self, mock_post):
+        from .services import _execute_publish
+
+        # Facebook: caption omits link_url, includes CTA, and posts comment
+        fb_config = SocialPlatformConfig.objects.create(
+            platform='facebook', is_enabled=True, page_or_account_id='pg_1', access_token='fb_tok'
+        )
+        broadcast = SocialBroadcast.objects.create(
+            title='Big Story',
+            message='Summary of the story.',
+            link_url='https://example.com/full-story',
+            link_in_comment=True,
+            target_platforms=['facebook'],
+            status='publishing',
+        )
+        log = SocialPostLog.objects.create(broadcast=broadcast, platform='facebook', status='pending')
+
+        m_post = MagicMock(status_code=200, content=b'{"id": "fb_post_1"}')
+        m_post.json.return_value = {"id": "fb_post_1"}
+        m_comment = MagicMock(status_code=200, content=b'{"id": "fb_comment_1"}')
+        m_comment.json.return_value = {"id": "fb_comment_1"}
+        mock_post.side_effect = [m_post, m_comment]
+
+        _execute_publish(broadcast.id, 'facebook', log.id)
+        log.refresh_from_db()
+        self.assertEqual(log.status, 'published')
+        self.assertEqual(log.comment_id, 'fb_comment_1')
+        self.assertIsNone(log.comment_error)
+
+        first_call_data = mock_post.call_args_list[0][1]['data']
+        self.assertIn('Full story in the comment below', first_call_data['message'])
+        self.assertNotIn('https://example.com/full-story', first_call_data['message'])
+        self.assertNotIn('link', first_call_data)
+
+        comment_call = mock_post.call_args_list[1]
+        self.assertIn('/fb_post_1/comments', comment_call[0][0])
+        self.assertEqual(comment_call[1]['data']['message'], 'Full story: https://example.com/full-story')
+
+        # Twitter reply
+        mock_post.reset_mock()
+        tw = TwitterAdapter({'api_key': 'k', 'api_secret': 's', 'access_token': 'a', 'access_token_secret': 'b'})
+        m_reply = MagicMock(status_code=201, content=b'{"data": {"id": "tw_reply_1"}}')
+        m_reply.json.return_value = {"data": {"id": "tw_reply_1"}}
+        mock_post.side_effect = [m_reply]
+
+        r_tw = tw.add_comment('tw_orig_1', 'Full story: https://example.com/full-story')
+        self.assertTrue(r_tw['success'])
+        self.assertEqual(r_tw['comment_id'], 'tw_reply_1')
+        self.assertEqual(mock_post.call_args[1]['json']['reply'], {'in_reply_to_tweet_id': 'tw_orig_1'})
+        fb_config.delete()
+
+    @patch('requests.post')
+    def test_instagram_threads_linkedin_add_comment_and_unsupported_platforms(self, mock_post):
+        # Instagram
+        ig = InstagramAdapter({'page_or_account_id': 'ig_1', 'access_token': 'ig_tok'})
+        m_ig = MagicMock(status_code=200, content=b'{"id": "ig_c1"}')
+        m_ig.json.return_value = {"id": "ig_c1"}
+        mock_post.return_value = m_ig
+        r_ig = ig.add_comment('ig_media_1', 'Full story: https://example.com/story')
+        self.assertTrue(r_ig['success'])
+        self.assertEqual(r_ig['comment_id'], 'ig_c1')
+
+        # Threads (2-step reply container + publish)
+        th = ThreadsAdapter({'page_or_account_id': 'th_1', 'access_token': 'th_tok'})
+        m_th_c = MagicMock(status_code=200, content=b'{"id": "th_rc1"}')
+        m_th_c.json.return_value = {"id": "th_rc1"}
+        m_th_p = MagicMock(status_code=200, content=b'{"id": "th_rp1"}')
+        m_th_p.json.return_value = {"id": "th_rp1"}
+        mock_post.side_effect = [m_th_c, m_th_p]
+        r_th = th.add_comment('th_post_1', 'Full story: https://example.com/story')
+        self.assertTrue(r_th['success'])
+        self.assertEqual(r_th['comment_id'], 'th_rp1')
+        self.assertEqual(mock_post.call_args_list[1][1]['data']['reply_to_id'], 'th_post_1')
+
+        # LinkedIn
+        li = LinkedInAdapter({'page_or_account_id': '12345', 'access_token': 'li_tok'})
+        m_li = MagicMock(status_code=201, content=b'{"id": "li_c1"}', headers={})
+        m_li.json.return_value = {"id": "li_c1"}
+        mock_post.side_effect = [m_li]
+        r_li = li.add_comment('urn:li:share:999', 'Full story: https://example.com/story')
+        self.assertTrue(r_li['success'])
+        self.assertEqual(r_li['comment_id'], 'li_c1')
+
+        # TikTok & Google Business do not support comments
+        self.assertFalse(TikTokAdapter({}).supports_comments)
+        self.assertFalse(GoogleBusinessAdapter({}).supports_comments)

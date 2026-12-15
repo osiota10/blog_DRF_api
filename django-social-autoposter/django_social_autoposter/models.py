@@ -63,6 +63,10 @@ class SocialBroadcast(models.Model):
     title = models.CharField(max_length=255, blank=True, null=True)
     message = models.TextField(help_text="Primary broadcast message or caption")
     link_url = models.URLField(max_length=500, blank=True, null=True, help_text="Target article / page URL to share")
+    link_in_comment = models.BooleanField(
+        default=False,
+        help_text="If True and link_url is provided, omits the link from the caption and posts it as the first comment (where supported)."
+    )
     image_url = models.URLField(max_length=500, blank=True, null=True, help_text="Image attachment URL")
     media_urls = models.JSONField(default=list, blank=True, help_text="List of media/image URLs for carousel/multi-image posts")
     target_platforms = models.JSONField(default=list, blank=True, help_text="Platforms targeted for this broadcast")
@@ -118,6 +122,8 @@ class SocialPostLog(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     external_post_id = models.CharField(max_length=255, blank=True, null=True, help_text="ID returned by platform")
     external_post_url = models.URLField(max_length=500, blank=True, null=True)
+    comment_id = models.CharField(max_length=255, blank=True, null=True, help_text="ID of follow-up link comment (if link_in_comment=True)")
+    comment_error = models.TextField(blank=True, null=True, help_text="Error message if follow-up link comment failed")
     error_message = models.TextField(blank=True, null=True)
     response_data = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
