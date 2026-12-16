@@ -232,13 +232,26 @@ class ThreadsAdapter(BaseSocialAdapter):
                 return {'success': False, 'comment_id': None, 'error': f"Threads reply container failed: {err}", 'raw_response': data_c}
 
             creation_id = data_c['id']
-            res_p = requests.post(publish_url, data={
-                'creation_id': creation_id,
-                'access_token': access_token,
-            }, timeout=25)
-            data_p = res_p.json() if getattr(res_p, 'content', None) else {}
-            if res_p.status_code == 200 and 'id' in data_p:
-                return {'success': True, 'comment_id': str(data_p['id']), 'error': None, 'raw_response': data_p}
+            ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
+            if not ready:
+                return {'success': False, 'comment_id': None, 'error': poll_err, 'raw_response': data_c}
+
+            data_p = {}
+            res_p = None
+            for pub_attempt in range(3):
+                res_p = requests.post(publish_url, data={
+                    'creation_id': creation_id,
+                    'access_token': access_token,
+                }, timeout=30)
+                data_p = res_p.json() if getattr(res_p, 'content', None) else {}
+                if res_p.status_code == 200 and 'id' in data_p:
+                    return {'success': True, 'comment_id': str(data_p['id']), 'error': None, 'raw_response': data_p}
+                err_preview = data_p.get('error', {}).get('message') if isinstance(data_p.get('error'), dict) else str(data_p)
+                if pub_attempt < 2 and ('does not exist' in str(err_preview).lower() or 'not ready' in str(err_preview).lower()):
+                    time.sleep(3)
+                    continue
+                break
+
             err = data_p.get('error', {}).get('message') if isinstance(data_p.get('error'), dict) else str(data_p)
             return {'success': False, 'comment_id': None, 'error': f"Threads reply publish failed: {err}", 'raw_response': data_p}
         except Exception as e:

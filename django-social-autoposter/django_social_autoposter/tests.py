@@ -1440,8 +1440,12 @@ class LinkInCommentTests(TestCase):
         self.assertEqual(mock_post.call_args[1]['json']['reply'], {'in_reply_to_tweet_id': 'tw_orig_1'})
         fb_config.delete()
 
+    @patch('requests.get')
     @patch('requests.post')
-    def test_instagram_threads_linkedin_add_comment_and_unsupported_platforms(self, mock_post):
+    def test_instagram_threads_linkedin_add_comment_and_unsupported_platforms(self, mock_post, mock_get):
+        mock_status = MagicMock(status_code=200, content=b'{"status": "FINISHED"}')
+        mock_status.json.return_value = {"status": "FINISHED"}
+        mock_get.return_value = mock_status
         # Instagram
         ig = InstagramAdapter({'page_or_account_id': 'ig_1', 'access_token': 'ig_tok'})
         m_ig = MagicMock(status_code=200, content=b'{"id": "ig_c1"}')
