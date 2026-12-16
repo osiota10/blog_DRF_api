@@ -105,6 +105,10 @@ class Post(models.Model):
     keywords = models.ManyToManyField(
         Keyword, related_name='post_keyword', blank=True)
     slug = models.SlugField(max_length=250, blank=True, null=True)
+    post_to_social = models.BooleanField(
+        default=True,
+        help_text="Whether to automatically publish this post to configured social media platforms on creation.",
+    )
 
     def __str__(self):
         return self.title

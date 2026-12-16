@@ -235,6 +235,18 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
     def _get_effective_user(self, request):
         return get_request_or_admin_user(request)
 
+    def _parse_bool(self, value, default=True):
+        if value is None or value == "":
+            return default
+        if isinstance(value, bool):
+            return value
+        s = str(value).strip().lower()
+        if s in ('false', '0', 'no', 'off'):
+            return False
+        if s in ('true', '1', 'yes', 'on'):
+            return True
+        return default
+
     def _resolve_category(self, raw_value):
         """
         Resiliently resolves a Category by numeric ID, case-insensitive slug/name,
@@ -370,6 +382,8 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
         post.excerpt = excerpt
         post.read_time = read_time
         post.featured_image_url_caption = featured_image_url_caption
+        if 'post_to_social' in request.data:
+            post.post_to_social = self._parse_bool(request.data.get('post_to_social'), default=post.post_to_social)
         post.save()
 
         serializer = PostSerializer(post)
@@ -396,6 +410,7 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
         featured_image_url_caption = request.data.get('featured_image_url_caption', '')
         magazine_series_id = request.data.get('magazine_series_id') or request.data.get('magazine_series')
         author_id = request.data.get('author_id') or request.data.get('author')
+        post_to_social = self._parse_bool(request.data.get('post_to_social'), default=True)
 
         if not title or not content:
             return Response({'error': 'Title and Content are required fields.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -440,7 +455,8 @@ class PostView(APIView):  # Authors, Admins & n8n Automation API Key
                 'excerpt': excerpt, 'read_time': read_time, 'featured_media': featured_media,
                 'featured_image_url': featured_image_url if not featured_media else None,
                 'featured_image_url_caption': featured_image_url_caption,
-                'magazine_series': magazine_series
+                'magazine_series': magazine_series,
+                'post_to_social': post_to_social,
             }
             if slug:
                 create_kwargs['slug'] = slug

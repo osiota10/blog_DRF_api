@@ -365,3 +365,40 @@ class BlogAutomationAPIKeyTests(TestCase):
             }, format='json', HTTP_X_API_KEY='cat-secret')
             self.assertEqual(r_id.status_code, 201)
             self.assertEqual(Post.objects.get(id=r_id.data['id']).category_id, self.category.id)
+
+    @patch('django_drf_blog_api.signals.dispatch_social_posts')
+    def test_post_to_social_flag_controls_auto_posting(self, mock_dispatch):
+        from django.test import override_settings
+
+        with override_settings(N8N_AUTOMATION_API_KEY='social-flag-key'):
+            # 1. post_to_social=False (JSON) -> does NOT trigger social auto-post
+            r_skip = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Silent Post JSON',
+                'content': '<p>Body</p>',
+                'category': self.category.id,
+                'post_to_social': False,
+            }, format='json', HTTP_X_API_KEY='social-flag-key')
+            self.assertEqual(r_skip.status_code, 201)
+            self.assertFalse(r_skip.data['post_to_social'])
+            mock_dispatch.assert_not_called()
+
+            # 2. post_to_social="false" (multipart/form-data) -> does NOT trigger social auto-post
+            r_skip_mp = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Silent Post Multipart',
+                'content': '<p>Body</p>',
+                'category': self.category.id,
+                'post_to_social': 'false',
+            }, format='multipart', HTTP_X_API_KEY='social-flag-key')
+            self.assertEqual(r_skip_mp.status_code, 201)
+            self.assertFalse(r_skip_mp.data['post_to_social'])
+            mock_dispatch.assert_not_called()
+
+            # 3. Default (omitted) -> post_to_social=True and triggers social auto-post
+            r_default = self.client.post('/django_drf_blog_api/post', {
+                'title': 'Auto Post Default',
+                'content': '<p>Body</p>',
+                'category': self.category.id,
+            }, format='json', HTTP_X_API_KEY='social-flag-key')
+            self.assertEqual(r_default.status_code, 201)
+            self.assertTrue(r_default.data['post_to_social'])
+            mock_dispatch.assert_called_once_with(r_default.data['id'])

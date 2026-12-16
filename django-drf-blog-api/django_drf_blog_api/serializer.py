@@ -142,6 +142,7 @@ class PostSerializer(serializers.ModelSerializer):
             'featured_image',
             'total_comments',
             'total_likes',
+            'post_to_social',
             'social_logs',
             'safe_post_content_html')
 

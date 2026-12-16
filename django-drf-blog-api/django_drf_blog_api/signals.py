@@ -61,7 +61,7 @@ def dispatch_social_posts(post_id: int):
 
 
 def trigger_social_auto_post(sender, instance, created, **kwargs):
-    if created:
+    if created and getattr(instance, 'post_to_social', True):
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=3)
         executor.submit(dispatch_social_posts, instance.id)
 
