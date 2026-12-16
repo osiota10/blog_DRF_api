@@ -291,9 +291,13 @@ class SocialAutoPosterModelAndServiceTests(TestCase):
         self.assertEqual(share_content_link['shareMediaCategory'], 'ARTICLE')
         self.assertEqual(share_content_link['media'][0]['originalUrl'], 'https://example.com/blog/article2')
 
+    @patch('requests.get')
     @patch('requests.post')
-    def test_instagram_adapter_carousel(self, mock_post):
+    def test_instagram_adapter_carousel(self, mock_post, mock_get):
         adapter = InstagramAdapter({'page_or_account_id': 'ig_123', 'access_token': 'tok_456'})
+        mock_status = MagicMock(status_code=200, content=b'{"status_code": "FINISHED"}')
+        mock_status.json.return_value = {"status_code": "FINISHED"}
+        mock_get.return_value = mock_status
         broadcast = SocialBroadcast.objects.create(
             title="Carousel Post",
             message="Swipe to see more",

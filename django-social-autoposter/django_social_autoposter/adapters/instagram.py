@@ -127,6 +127,15 @@ class InstagramAdapter(BaseSocialAdapter):
                         'raw_response': parent_data
                     }
                 creation_id = parent_data['id']
+                ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
+                if not ready:
+                    return {
+                        'success': False,
+                        'post_id': None,
+                        'post_url': None,
+                        'error': poll_err,
+                        'raw_response': parent_data
+                    }
 
             # Case B: Single Video (Reels) or Single Image Post
             else:
@@ -157,34 +166,46 @@ class InstagramAdapter(BaseSocialAdapter):
                     }
 
                 creation_id = data_container['id']
-                if is_vid:
-                    ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
-                    if not ready:
-                        return {
-                            'success': False,
-                            'post_id': None,
-                            'post_url': None,
-                            'error': poll_err,
-                            'raw_response': data_container
-                        }
+                ready, poll_err = self._wait_for_container_ready(str(creation_id), access_token)
+                if not ready:
+                    return {
+                        'success': False,
+                        'post_id': None,
+                        'post_url': None,
+                        'error': poll_err,
+                        'raw_response': data_container
+                    }
 
-            # Step 2: Publish Media Container
+            # Step 2: Publish Media Container (with brief retry if Meta container propagation lags)
             publish_url = f"https://graph.facebook.com/v19.0/{ig_account_id}/media_publish"
-            res_publish = requests.post(publish_url, data={
-                'creation_id': creation_id,
-                'access_token': access_token
-            }, timeout=30)
-            data_publish = res_publish.json()
+            data_publish = {}
+            res_publish = None
+            for pub_attempt in range(3):
+                res_publish = requests.post(publish_url, data={
+                    'creation_id': creation_id,
+                    'access_token': access_token
+                }, timeout=30)
+                data_publish = res_publish.json() if getattr(res_publish, 'content', None) else {}
 
-            if res_publish.status_code == 200 and 'id' in data_publish:
-                post_id = data_publish['id']
-                return {
-                    'success': True,
-                    'post_id': str(post_id),
-                    'post_url': f"https://instagram.com/p/{post_id}",
-                    'error': None,
-                    'raw_response': data_publish
-                }
+                if res_publish.status_code == 200 and 'id' in data_publish:
+                    post_id = data_publish['id']
+                    return {
+                        'success': True,
+                        'post_id': str(post_id),
+                        'post_url': f"https://instagram.com/p/{post_id}",
+                        'error': None,
+                        'raw_response': data_publish
+                    }
+
+                err_preview = data_publish.get('error', {}).get('message') if isinstance(data_publish.get('error'), dict) else str(data_publish)
+                if pub_attempt < 2 and (
+                    'not available' in str(err_preview).lower()
+                    or 'not ready' in str(err_preview).lower()
+                    or 'does not exist' in str(err_preview).lower()
+                ):
+                    time.sleep(3)
+                    continue
+                break
 
             err = data_publish.get('error', {}).get('message') if isinstance(data_publish.get('error'), dict) else str(data_publish)
             return {
