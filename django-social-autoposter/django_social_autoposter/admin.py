@@ -35,9 +35,9 @@ class SocialBroadcastAdmin(admin.ModelAdmin):
 
 @admin.register(SocialPostLog)
 class SocialPostLogAdmin(admin.ModelAdmin):
-    list_display = ('id', 'broadcast', 'platform', 'status', 'external_post_id', 'created_at')
+    list_display = ('id', 'broadcast', 'platform', 'status', 'external_post_id', 'comment_id', 'comment_error', 'created_at')
     list_filter = ('status', 'platform', 'created_at')
-    search_fields = ('platform', 'external_post_id', 'error_message')
+    search_fields = ('platform', 'external_post_id', 'comment_id', 'error_message', 'comment_error')
 
 
 @admin.register(SocialDirectMessage)

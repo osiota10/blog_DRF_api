@@ -300,6 +300,7 @@ CKEDITOR_5_CONFIGS = {
 # Social Media Auto-Poster Configuration (using django-environ)
 SOCIAL_AUTO_POST = {
     'FRONTEND_SITE_URL': env.str('FRONTEND_SITE_URL', default='https://yourdomain.com'),
+    'LINK_IN_COMMENT': env.bool('SOCIAL_LINK_IN_COMMENT', default=True),
     'FACEBOOK': {
         'ENABLED': env.bool('FACEBOOK_AUTO_POST_ENABLED', default=False),
         'PAGE_ID': env.str('FACEBOOK_PAGE_ID', default=''),

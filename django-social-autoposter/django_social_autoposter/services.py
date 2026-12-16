@@ -112,19 +112,28 @@ def _execute_publish(broadcast_id: int, platform_name: str, log_id: int):
             and broadcast.link_url
             and getattr(adapter, 'supports_comments', False)
         ):
-            try:
-                comment_res = adapter.add_comment(
-                    str(log.external_post_id),
-                    f"Full story: {broadcast.link_url}",
-                )
-                if comment_res.get('success'):
-                    log.comment_id = str(comment_res.get('comment_id') or '')
-                    log.comment_error = None
-                else:
-                    log.comment_error = comment_res.get('error') or 'Failed to post link comment.'
-            except Exception as exc:
-                logger.warning("Failed posting link comment on %s (%s): %s", platform_name, log.external_post_id, exc)
-                log.comment_error = str(exc)
+            import time
+            comment_res = {}
+            for attempt in range(2):
+                try:
+                    comment_res = adapter.add_comment(
+                        str(log.external_post_id),
+                        f"Full story: {broadcast.link_url}",
+                    )
+                    if comment_res.get('success'):
+                        break
+                except Exception as exc:
+                    logger.warning("Failed posting link comment on %s (%s): %s", platform_name, log.external_post_id, exc)
+                    comment_res = {'success': False, 'error': str(exc)}
+                if attempt == 0:
+                    time.sleep(2)
+
+            if comment_res.get('success'):
+                log.comment_id = str(comment_res.get('comment_id') or '')
+                log.comment_error = None
+            else:
+                log.comment_error = comment_res.get('error') or 'Failed to post link comment.'
+                logger.warning("Link comment failed on %s (%s): %s", platform_name, log.external_post_id, log.comment_error)
     else:
         log.status = 'failed'
         log.error_message = result.get('error')
@@ -236,7 +245,7 @@ class SocialBroadcastService:
                 is_scheduled = True
 
         if link_in_comment is None:
-            resolved_link_in_comment = bool(getattr(settings, 'SOCIAL_AUTO_POST', {}).get('LINK_IN_COMMENT', False))
+            resolved_link_in_comment = bool(getattr(settings, 'SOCIAL_AUTO_POST', {}).get('LINK_IN_COMMENT', True))
         else:
             resolved_link_in_comment = bool(link_in_comment)
 
